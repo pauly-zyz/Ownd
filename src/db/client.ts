@@ -4,12 +4,23 @@ import { SCHEMA_SQL } from "./schema";
 let client: Client | null = null;
 let migrated: Promise<void> | null = null;
 
+/**
+ * Resolve the libsql connection. Accepts the Turso Vercel Marketplace integration's variables
+ * (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN) or DATABASE_URL / DATABASE_AUTH_TOKEN. A non-libsql
+ * DATABASE_URL (e.g. postgres:// from another integration) is ignored.
+ */
+export function dbConfig(env: Record<string, string | undefined> = process.env): { url: string; authToken?: string } {
+  const libsql = (u?: string) => !!u && /^(libsql|https?|wss?|file):/i.test(u);
+  if (libsql(env.TURSO_DATABASE_URL)) return { url: env.TURSO_DATABASE_URL!, authToken: env.TURSO_AUTH_TOKEN || env.DATABASE_AUTH_TOKEN || undefined };
+  if (libsql(env.DATABASE_URL)) return { url: env.DATABASE_URL!, authToken: env.DATABASE_AUTH_TOKEN || env.TURSO_AUTH_TOKEN || undefined };
+  return { url: env.VERCEL ? "file:/tmp/ownd.db" : "file:./ownd.db" };
+}
+
 export function db(): Client {
   if (!client) {
     // On Vercel the filesystem is read-only except /tmp (ephemeral). Use a remote libsql/Turso
     // DATABASE_URL (+ DATABASE_AUTH_TOKEN) for persistence; /tmp is a demo-only fallback.
-    const url = process.env.DATABASE_URL || (process.env.VERCEL ? "file:/tmp/ownd.db" : "file:./ownd.db");
-    client = createClient({ url, authToken: process.env.DATABASE_AUTH_TOKEN || undefined });
+    client = createClient(dbConfig());
   }
   return client;
 }

@@ -63,3 +63,13 @@ describe("fees", () => {
     expect(await repo.totalClaimed(pool)).toBe(12n);
   });
 });
+
+import { dbConfig } from "@/db/client";
+describe("dbConfig", () => {
+  it("prefers the Turso integration vars, ignores non-libsql URLs, falls back to /tmp on Vercel", () => {
+    expect(dbConfig({ TURSO_DATABASE_URL: "libsql://x.turso.io", TURSO_AUTH_TOKEN: "t" })).toEqual({ url: "libsql://x.turso.io", authToken: "t" });
+    expect(dbConfig({ DATABASE_URL: "libsql://y.turso.io", DATABASE_AUTH_TOKEN: "d" })).toEqual({ url: "libsql://y.turso.io", authToken: "d" });
+    expect(dbConfig({ DATABASE_URL: "postgres://neon", VERCEL: "1" })).toEqual({ url: "file:/tmp/ownd.db" });
+    expect(dbConfig({})).toEqual({ url: "file:./ownd.db" });
+  });
+});
