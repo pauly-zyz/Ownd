@@ -14,6 +14,6 @@ export async function handle(fn: () => Promise<unknown>) {
     if (e instanceof LaunchGuardError) return json({ error: e.message, code: e.code }, 422);
     if (e instanceof MainnetNotAllowedError) return json({ error: e.message, code: "MAINNET_DISABLED" }, 403);
     console.error(e);
-    return json({ error: "Terjadi kesalahan internal" }, 500);
+    return json({ error: "Internal error" }, 500);
   }
 }

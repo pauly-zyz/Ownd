@@ -136,7 +136,9 @@ export async function duplicateCheck(p: { platform: Platform; profileId: string;
   const own = await liveLaunchForProfile(p.platform, p.profileId);
   if (own) existing.push({ token: (own.token ?? own.tx_hash ?? "pending") as Address, source: "ownd" });
   if (p.evmAddress) {
-    for (const r of await onchainByRecipient(p.evmAddress)) existing.push({ token: r.token as Address, source: "onchain" });
+    for (const r of await onchainByRecipient(p.evmAddress)) {
+      if (!existing.some((e) => e.token.toLowerCase() === r.token)) existing.push({ token: r.token as Address, source: "onchain" });
+    }
   }
   for (const r of await findImitations({ username: p.username, avatarUrl: p.avatarUrl, excludeTokens: existing.map((e) => e.token) })) {
     existing.push({ token: r.token as Address, source: "imitation" });
@@ -207,4 +209,23 @@ export async function getState(key: string): Promise<string | null> {
 }
 export async function setState(key: string, value: string) {
   await exec(`INSERT INTO indexer_state (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [key, value]);
+}
+
+// ---------- Fomo registrations ----------
+export interface FomoRegistrationRow { handle: string; address: string; message: string; signature: string; created_at: string }
+
+export async function fomoRegistration(handle: string): Promise<FomoRegistrationRow | null> {
+  return (await q<FomoRegistrationRow>(`SELECT * FROM fomo_registrations WHERE handle = ?`, [lc(handle)]))[0] ?? null;
+}
+export async function fomoRegistrationByAddress(address: Address): Promise<FomoRegistrationRow | null> {
+  return (await q<FomoRegistrationRow>(`SELECT * FROM fomo_registrations WHERE address = ?`, [lc(address)]))[0] ?? null;
+}
+export async function listFomoRegistrations(): Promise<FomoRegistrationRow[]> {
+  return q<FomoRegistrationRow>(`SELECT * FROM fomo_registrations ORDER BY created_at DESC LIMIT 200`);
+}
+/** First registration wins; a handle or an address can only be registered once. */
+export async function insertFomoRegistration(r: { handle: string; address: Address; message: string; signature: Hex }): Promise<boolean> {
+  const n = await exec(`INSERT OR IGNORE INTO fomo_registrations (handle, address, message, signature, created_at) VALUES (?,?,?,?,?)`,
+    [lc(r.handle), lc(r.address), r.message, r.signature, new Date().toISOString()]);
+  return n > 0;
 }

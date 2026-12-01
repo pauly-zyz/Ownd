@@ -11,17 +11,17 @@ export function Connect() {
   if (!isConnected)
     return (
       <button className="btn-primary" disabled={isPending || !connectors[0]} onClick={() => connect({ connector: connectors[0], chainId: appChain.id })}>
-        Hubungkan wallet
+        Connect wallet
       </button>
     );
   if (chainId !== appChain.id)
     return (
       <button className="btn btn-ghost border-warn text-warn" onClick={() => switchChain({ chainId: appChain.id })}>
-        Ganti ke {appChain.name}
+        Switch to {appChain.name}
       </button>
     );
   return (
-    <button className="btn-ghost" onClick={() => disconnect()} title="Putuskan">
+    <button className="btn-ghost" onClick={() => disconnect()} title="Disconnect">
       <span className="h-2 w-2 rounded-full bg-good" /> {short(address)}
     </button>
   );

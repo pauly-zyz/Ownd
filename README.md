@@ -2,11 +2,12 @@
 
 Launchpad komunitas di atas **Montra** (Elysium, L2 ekosistem Hyperliquid, gas HYPE). Siapa saja bisa men-tokenize profil top pump.fun. Setiap token mewakili satu profil, dan **creator fee mengalir ke alamat EVM milik akun tersebut**, bukan ke orang yang men-tokenize.
 
-> Setiap token berlabel **"Unofficial — dibuat komunitas"**. Ownd tidak berafiliasi dengan pump.fun, Fomo, Montra, maupun pemilik akun.
+> Setiap token berlabel **"Unofficial — community-made"**. Ownd tidak berafiliasi dengan pump.fun, Fomo, Montra, maupun pemilik akun.
 
 ## Status
 - **Fase 1 (MVP): selesai.** Diuji di fork lokal mainnet Elysium. **Belum pernah menyentuh mainnet.**
-- Fomo: **read-only**, karena belum ada sumber resmi untuk alamat EVM.
+- Fomo: **registrasi oleh pemilik**. Fomo tidak punya API publik (backend wajib login, `robots.txt` melarang halaman profil), jadi pemilik akun mendaftarkan `@handle` dengan menandatangani pesan dari wallet EVM akun Fomo-nya di `/fomo/register`. Setelah terdaftar, siapa saja bisa men-tokenize profil itu, dan fee dirutekan ke wallet yang menandatangani. Tautan handle bersifat *self-attested* dan ditandai demikian di UI.
+- UI web berbahasa Inggris; label token: **"Unofficial — community-made"**.
 - Fase 2 (vault klaim, leaderboard, notifikasi, X): belum dikerjakan.
 
 Dokumen: [Laporan Fase 0](docs/phase0-report.md) · [Integrasi Montra](docs/montra-integration.md)

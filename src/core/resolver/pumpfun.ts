@@ -105,12 +105,12 @@ export class PumpfunResolver {
       label: "pump.fun API: canonical_evm_wallet",
       ok: valid,
       url: `${this.apiBase}/users/${user.address}`,
-      detail: raw ?? "tidak ada",
+      detail: raw ?? "none",
       checkedAt: t(),
     });
-    if (user.is_banned) reasons.push("Profil diblokir di pump.fun.");
+    if (user.is_banned) reasons.push("Profile is banned on pump.fun.");
     if (!valid) {
-      reasons.push("Profil tidak memiliki alamat EVM (canonical_evm_wallet) yang valid.");
+      reasons.push("Profile has no valid EVM address (canonical_evm_wallet).");
       return { ...summary, level: "unverified", evmAddress: null, sources, reasons };
     }
     const evm = getAddress(raw!);
@@ -121,12 +121,12 @@ export class PumpfunResolver {
     try {
       const back = await this.fetchUser(evm);
       rtOk = !!back && back.userId === user.userId && (back.canonical_evm_wallet ?? "").toLowerCase() === evm.toLowerCase();
-      rtDetail = back ? `userId ${back.userId}` : "tidak ditemukan";
+      rtDetail = back ? `userId ${back.userId}` : "not found";
     } catch (e) {
       rtDetail = (e as Error).message;
     }
-    sources.push({ kind: "pumpfun_roundtrip", label: "Round-trip alamat EVM → profil yang sama", ok: rtOk, url: `${this.apiBase}/users/${evm}`, detail: rtDetail, checkedAt: t() });
-    if (!rtOk) reasons.push("Round-trip alamat EVM tidak kembali ke profil yang sama.");
+    sources.push({ kind: "pumpfun_roundtrip", label: "Round-trip: EVM address → same profile", ok: rtOk, url: `${this.apiBase}/users/${evm}`, detail: rtDetail, checkedAt: t() });
+    if (!rtOk) reasons.push("Round-trip of the EVM address does not return the same profile.");
 
     // EOA check on Elysium.
     if (this.chain) {
@@ -135,17 +135,17 @@ export class PumpfunResolver {
       try {
         const code = await this.chain.getCode(evm);
         eoa = !code || code === "0x";
-        if (eoa) detail = "EOA (tanpa bytecode)";
-        else if (/^0xef0100[0-9a-fA-F]{40}$/.test(code!)) detail = `EOA dengan delegasi EIP-7702 ke 0x${code!.slice(8)} — bisa menolak transfer HYPE`;
-        else detail = `kontrak (${(code!.length - 2) / 2} byte)`;
+        if (eoa) detail = "EOA (no bytecode)";
+        else if (/^0xef0100[0-9a-fA-F]{40}$/.test(code!)) detail = `EOA with an EIP-7702 delegation to 0x${code!.slice(8)} — may reject HYPE transfers`;
+        else detail = `contract (${(code!.length - 2) / 2} bytes)`;
       } catch (e) {
-        detail = `gagal cek: ${(e as Error).message}`;
+        detail = `check failed: ${(e as Error).message}`;
       }
-      sources.push({ kind: "chain_eoa", label: "Alamat adalah EOA di Elysium", ok: eoa, detail, checkedAt: t() });
-      if (!eoa) reasons.push(`Alamat bukan EOA murni di Elysium: ${detail}.`);
+      sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: eoa, detail, checkedAt: t() });
+      if (!eoa) reasons.push(`Address is not a plain EOA on Elysium: ${detail}.`);
     } else {
-      reasons.push("Pengecekan on-chain (EOA) tidak dijalankan.");
-      sources.push({ kind: "chain_eoa", label: "Alamat adalah EOA di Elysium", ok: false, detail: "tidak dicek", checkedAt: t() });
+      reasons.push("On-chain (EOA) check was not run.");
+      sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: false, detail: "not checked", checkedAt: t() });
     }
 
     const verified = reasons.length === 0;

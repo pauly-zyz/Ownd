@@ -44,10 +44,10 @@ export default function Explore() {
   return (
     <div className="space-y-6">
       <section className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight">Tokenisasi profil top. Fee untuk pemiliknya.</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Tokenize top profiles. Fees go to their owners.</h1>
         <p className="max-w-3xl text-sm text-ink-soft">
-          Setiap token mewakili satu profil. Creator fee dari setiap transaksi mengalir ke <b>alamat EVM milik akun tersebut</b>, bukan ke orang
-          yang men-tokenize. Hanya profil dengan alamat yang terverifikasi yang bisa di-tokenize, dan satu profil hanya boleh punya satu token.
+          Each token represents one profile. Creator fees from every trade flow to <b>that account&apos;s own EVM address</b>, not to whoever
+          tokenized it. Only profiles with a verified address can be tokenized, and each profile can have only one token.
         </p>
       </section>
 
@@ -59,13 +59,17 @@ export default function Explore() {
             </button>
           ))}
         </div>
-        <input className="input max-w-xs" placeholder="Cari handle di halaman ini…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Link href="/tokenize" className="btn-ghost ml-auto">Tokenize via alamat profil →</Link>
+        <input className="input max-w-xs" placeholder="Search handles on this page…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {platform === "fomo" && <Link href="/fomo/register" className="btn-primary ml-auto">Register your Fomo profile</Link>}
+        <Link href="/tokenize" className={`btn-ghost ${platform === "fomo" ? "" : "ml-auto"}`}>Tokenize by profile address →</Link>
       </div>
 
       {note && <div className="card border-warn/40 bg-warn-soft p-4 text-sm text-warn">{note}</div>}
-      {err && <div className="card border-bad/40 bg-bad-soft p-4 text-sm text-bad">Gagal memuat profil: {err}</div>}
+      {err && <div className="card border-bad/40 bg-bad-soft p-4 text-sm text-bad">Could not load profiles: {err}</div>}
 
+      {platform === "fomo" && !loading && rows.length === 0 && !err && (
+        <div className="card p-6 text-sm text-ink-soft">No Fomo profiles registered yet. Own a Fomo account? <Link className="underline" href="/fomo/register">Register it</Link> so the community can tokenize it with fees routed to your wallet.</div>
+      )}
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 9 }).map((_, i) => <div key={i} className="card h-[118px] animate-pulse" />)}</div>
       ) : (
@@ -77,22 +81,22 @@ export default function Explore() {
                 <Avatar src={r.avatarUrl} alt={r.username} />
                 <div className="min-w-0">
                   <div className="truncate font-semibold">@{r.username}</div>
-                  <div className="text-xs text-ink-mute">{compact(r.followers)} followers{r.xUsername ? ` · X @${r.xUsername}` : ""}</div>
+                  <div className="text-xs text-ink-mute">{r.platform === "fomo" ? "Owner-registered (self-attested handle)" : `${compact(r.followers)} followers`}{r.xUsername ? ` · X @${r.xUsername}` : ""}</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                {r.status === "tokenized" && <Pill tone="accent">Sudah di-tokenize</Pill>}
-                {r.status === "onchain" && <Pill tone="warn">Sudah punya token on-chain</Pill>}
-                {r.status === "available" && <Pill tone="mute">Belum di-tokenize</Pill>}
-                {r.hasEvm ? <Pill tone="good">EVM {short(r.reportedEvmAddress)}</Pill> : <Pill tone="bad">Tanpa alamat EVM</Pill>}
+                {r.status === "tokenized" && <Pill tone="accent">Tokenized</Pill>}
+                {r.status === "onchain" && <Pill tone="warn">Already has an on-chain token</Pill>}
+                {r.status === "available" && <Pill tone="mute">Not tokenized yet</Pill>}
+                {r.hasEvm ? <Pill tone="good">EVM {short(r.reportedEvmAddress)}</Pill> : <Pill tone="bad">No EVM address</Pill>}
               </div>
               <div className="mt-auto">
                 {r.status === "tokenized" && r.token ? (
-                  <Link href={`/token/${r.token}`} className="btn-ghost w-full">Lihat token</Link>
+                  <Link href={`/token/${r.token}`} className="btn-ghost w-full">View token</Link>
                 ) : r.status === "available" && r.hasEvm ? (
                   <Link href={`/tokenize/${r.platform}/${r.primaryWallet}`} className="btn-primary w-full">Tokenize</Link>
                 ) : (
-                  <button className="btn-ghost w-full" disabled>{r.hasEvm ? "Tidak tersedia" : "Tidak bisa diverifikasi"}</button>
+                  <button className="btn-ghost w-full" disabled>{r.hasEvm ? "Unavailable" : "Cannot be verified"}</button>
                 )}
               </div>
             </div>
@@ -102,11 +106,11 @@ export default function Explore() {
 
       {platform === "pumpfun" && !loading && (
         <div className="flex justify-center gap-2">
-          <button className="btn-ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 48))}>← Sebelumnya</button>
-          <button className="btn-ghost" disabled={rows.length === 0} onClick={() => setOffset(offset + 48)}>Berikutnya →</button>
+          <button className="btn-ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 48))}>← Previous</button>
+          <button className="btn-ghost" disabled={rows.length === 0} onClick={() => setOffset(offset + 48)}>Next →</button>
         </div>
       )}
-      <p className="text-xs text-ink-mute">Data profil dari API publik pump.fun (tidak resmi untuk pihak ketiga). Statistik PnL belum tersedia dari sumber ini.</p>
+      <p className="text-xs text-ink-mute">pump.fun profile data comes from pump.fun&apos;s public web API (not an official third-party API). Fomo profiles appear once their owners register them. PnL stats are not available from these sources yet.</p>
     </div>
   );
 }

@@ -27,6 +27,6 @@ export function PriceChart({ points }: { points: { t: number; price: number }[] 
     });
     return () => { disposed = true; cleanup(); };
   }, [points]);
-  if (points.length < 2) return <div className="flex h-[260px] items-center justify-center text-sm text-ink-mute">Belum cukup data swap untuk chart.</div>;
+  if (points.length < 2) return <div className="flex h-[260px] items-center justify-center text-sm text-ink-mute">Not enough swap data for a chart yet.</div>;
   return <div ref={ref} className="h-[260px] w-full" />;
 }

@@ -6,19 +6,19 @@ import { Connect } from "@/components/Connect";
 
 export const metadata: Metadata = {
   title: "Ownd",
-  description: "Tokenisasi profil komunitas di atas Montra (Elysium). Creator fee mengalir ke pemilik akun. Tidak resmi.",
+  description: "Community profile tokens on Montra (Elysium). Creator fees flow to the account owner. Unofficial.",
 };
 
 const net = process.env.NEXT_PUBLIC_NETWORK || process.env.NEXT_PUBLIC_DEFAULT_NETWORK || "fork";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
+    <html lang="en">
       <body>
         <Providers>
           {net !== "mainnet" && (
             <div className="bg-warn-soft px-4 py-1.5 text-center text-xs font-medium text-warn">
-              Mode {net === "fork" ? "FORK LOKAL (bukan jaringan nyata)" : "TESTNET"} — tidak ada dana nyata yang dipakai.
+              {net === "fork" ? "LOCAL FORK mode (not a real network)" : "TESTNET mode"} — no real funds are used.
             </div>
           )}
           <header className="border-b border-paper-line bg-white/80 backdrop-blur">
@@ -26,9 +26,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/" className="text-lg font-bold tracking-tight">ownd</Link>
               <nav className="flex flex-wrap gap-4 text-sm text-ink-soft">
                 <Link href="/" className="hover:text-ink">Explore</Link>
-                <Link href="/tokens" className="hover:text-ink">Token</Link>
-                <Link href="/claim" className="hover:text-ink">Klaim fee kamu</Link>
-                <Link href="/opt-out" className="hover:text-ink">Opt-out</Link>
+                <Link href="/tokens" className="hover:text-ink">Tokens</Link>
+                <Link href="/claim" className="hover:text-ink">Claim your fees</Link>
+                <Link href="/fomo/register" className="hover:text-ink">Register Fomo</Link>
+                <Link href="/opt-out" className="hover:text-ink">Opt out</Link>
               </nav>
               <div className="ml-auto"><Connect /></div>
             </div>
@@ -36,10 +37,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
           <footer className="border-t border-paper-line">
             <div className="mx-auto max-w-6xl px-4 py-6 text-xs leading-relaxed text-ink-mute">
-              Ownd adalah proyek komunitas independen di atas Montra (Elysium). Ownd <b>tidak berafiliasi</b> dengan pump.fun, Fomo, Montra,
-              maupun pemilik akun yang profilnya di-tokenize. Setiap token berlabel &quot;Unofficial — dibuat komunitas&quot;. Creator fee setiap token
-              dirutekan ke alamat EVM milik akun tersebut, bukan ke pembuat token. Pemilik akun dapat <Link className="underline" href="/opt-out">opt-out</Link>.
-              Bukan nasihat keuangan.
+              Ownd is an independent community project built on Montra (Elysium). Ownd is <b>not affiliated</b> with pump.fun, Fomo, Montra,
+              or the account owners whose profiles are tokenized. Every token is labelled &quot;Unofficial — community-made&quot;. Each token&apos;s creator fees
+              are routed to that account&apos;s own EVM address, not to the token&apos;s creator. Account owners can <Link className="underline" href="/opt-out">opt out</Link>.
+              Not financial advice.
             </div>
           </footer>
         </Providers>

@@ -35,30 +35,30 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <Avatar src={d.avatarUrl} alt={d.username} size={56} />
         <div>
           <div className="text-2xl font-bold">{d.name} <span className="text-ink-mute">${d.symbol}</span></div>
-          <div className="text-sm text-ink-soft">Token komunitas untuk @{d.username} ({d.platform === "pumpfun" ? "pump.fun" : "Fomo"}) · tier fee {d.tierPct}%</div>
+          <div className="text-sm text-ink-soft">Community token for @{d.username} ({d.platform === "pumpfun" ? "pump.fun" : "Fomo, owner-registered handle"}) · {d.tierPct}% fee tier</div>
         </div>
-        <div className="ml-auto flex flex-col items-end gap-1"><Unofficial />{d.status === "mismatch" && <Pill tone="bad">PERINGATAN: rute fee tidak cocok</Pill>}</div>
+        <div className="ml-auto flex flex-col items-end gap-1"><Unofficial />{d.status === "mismatch" && <Pill tone="bad">WARNING: fee route mismatch</Pill>}</div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           <div className="card p-5">
             <div className="flex items-baseline justify-between">
-              <div><div className="label">Harga</div><div className="text-2xl font-semibold tabular-nums">{price(d.priceHype)} <span className="text-sm text-ink-mute">HYPE / token</span></div></div>
-              <button className="btn-ghost" onClick={load}>Muat ulang</button>
+              <div><div className="label">Price</div><div className="text-2xl font-semibold tabular-nums">{price(d.priceHype)} <span className="text-sm text-ink-mute">HYPE / token</span></div></div>
+              <button className="btn-ghost" onClick={load}>Reload</button>
             </div>
             <div className="mt-4"><PriceChart points={d.chart} /></div>
           </div>
           <div className="card grid gap-4 p-5 sm:grid-cols-3">
-            <Stat k="Total fee untuk pemilik" v={`${hype(d.fees.total)} HYPE`} />
-            <Stat k="Sudah diklaim" v={`${hype(d.fees.claimed)} HYPE`} />
-            <Stat k="Siap diklaim" v={d.fees.claimableOk ? `${hype(d.fees.claimable)} HYPE` : "—"} />
+            <Stat k="Total fees to owner" v={`${hype(d.fees.total)} HYPE`} />
+            <Stat k="Claimed" v={`${hype(d.fees.claimed)} HYPE`} />
+            <Stat k="Claimable now" v={d.fees.claimableOk ? `${hype(d.fees.claimable)} HYPE` : "—"} />
           </div>
           <div className="card space-y-2 p-5 text-sm">
             <Info k="Token"><span className="mono">{d.token}</span></Info>
-            <Info k="Penerima creator fee (pemilik akun)"><span className="mono">{d.recipient}</span></Info>
+            <Info k="Creator fee recipient (account owner)"><span className="mono">{d.recipient}</span></Info>
             <Info k="Pool ID (Uniswap v4)"><span className="mono">{d.poolId}</span></Info>
-            <Info k="Diluncurkan oleh"><span className="mono">{d.creator ?? "—"}</span> <span className="text-ink-mute">(tidak menerima creator fee)</span></Info>
+            <Info k="Launched by"><span className="mono">{d.creator ?? "—"}</span> <span className="text-ink-mute">(receives no creator fees)</span></Info>
           </div>
           <ClaimBox d={d} onDone={load} />
         </div>
@@ -114,7 +114,7 @@ function TradeBox({ d, onDone }: { d: Details; onDone: () => void }) {
       const tx = buildSwap({ router: d.universalRouter, key: d.poolKey, side, amountIn, minAmountOut: applySlippage(quote, slip), deadline: BigInt(Math.floor(Date.now() / 1000) + 1200) });
       const hash = await sendTransactionAsync({ ...tx, chainId: appChain.id });
       const r = await client.waitForTransactionReceipt({ hash });
-      setMsg(r.status === "success" ? "Transaksi berhasil." : "Transaksi gagal.");
+      setMsg(r.status === "success" ? "Transaction succeeded." : "Transaction failed.");
       setAmt("");
       onDone();
     } catch (e) { setMsg((e as Error).message.split("\n")[0]); } finally { setBusy(false); }
@@ -123,25 +123,25 @@ function TradeBox({ d, onDone }: { d: Details; onDone: () => void }) {
   return (
     <div className="card space-y-4 self-start p-5 lg:sticky lg:top-6">
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-paper p-1 text-sm">
-        {(["buy", "sell"] as const).map((s) => <button key={s} onClick={() => { setSide(s); setAmt(""); }} className={`rounded-md py-1.5 ${side === s ? "bg-white font-semibold shadow-sm" : "text-ink-mute"}`}>{s === "buy" ? "Beli" : "Jual"}</button>)}
+        {(["buy", "sell"] as const).map((s) => <button key={s} onClick={() => { setSide(s); setAmt(""); }} className={`rounded-md py-1.5 ${side === s ? "bg-white font-semibold shadow-sm" : "text-ink-mute"}`}>{s === "buy" ? "Buy" : "Sell"}</button>)}
       </div>
       <div>
-        <label className="label">{side === "buy" ? "Bayar (HYPE)" : `Jual (${d.symbol})`}</label>
+        <label className="label">{side === "buy" ? "Pay (HYPE)" : `Sell (${d.symbol})`}</label>
         <input className="input" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="0.0" />
         <div className="mt-1 flex justify-between text-xs text-ink-mute">
-          <span>Saldo: {bal == null ? "—" : hype(bal)}</span>
+          <span>Balance: {bal == null ? "—" : hype(bal)}</span>
           {bal != null && bal > 0n && <button className="underline" onClick={() => setAmt(formatEther(side === "buy" ? (bal * 95n) / 100n : bal))}>max</button>}
         </div>
       </div>
-      <div className="text-sm">Perkiraan diterima: <b className="tabular-nums">{quote == null ? "—" : `${hype(quote)} ${side === "buy" ? d.symbol : "HYPE"}`}</b></div>
+      <div className="text-sm">Estimated output: <b className="tabular-nums">{quote == null ? "—" : `${hype(quote)} ${side === "buy" ? d.symbol : "HYPE"}`}</b></div>
       <div className="flex items-center gap-2 text-xs text-ink-mute">Slippage
         {[50, 100, 300].map((b) => <button key={b} onClick={() => setSlip(b)} className={`rounded border px-2 py-0.5 ${slip === b ? "border-accent text-accent" : "border-paper-line"}`}>{b / 100}%</button>)}
       </div>
       {!address || chainId !== appChain.id ? <Connect /> : (
-        <button className="btn-primary w-full" disabled={busy || !quote || amountIn === 0n || (bal != null && amountIn > bal)} onClick={trade}>{busy ? "Memproses…" : side === "buy" ? "Beli" : "Jual"}</button>
+        <button className="btn-primary w-full" disabled={busy || !quote || amountIn === 0n || (bal != null && amountIn > bal)} onClick={trade}>{busy ? "Processing…" : side === "buy" ? "Buy" : "Sell"}</button>
       )}
       {msg && <div className="text-sm text-ink-soft">{msg}</div>}
-      <p className="text-xs text-ink-mute">Trade langsung ke pool Uniswap v4 via UniversalRouter kanonik. Fee {d.tierPct}% per transaksi; sebagian besar ke pemilik akun.</p>
+      <p className="text-xs text-ink-mute">Trades go straight to the Uniswap v4 pool via the canonical UniversalRouter. {d.tierPct}% fee per trade; most of it goes to the account owner.</p>
     </div>
   );
 }
@@ -159,21 +159,21 @@ function ClaimBox({ d, onDone }: { d: Details; onDone: () => void }) {
     try {
       const hash = await sendTransactionAsync({ to: d.hook, data: encodeClaim(d.poolId, address), chainId: appChain.id });
       const r = await client.waitForTransactionReceipt({ hash });
-      setMsg(r.status === "success" ? "Fee berhasil diklaim." : "Klaim gagal.");
+      setMsg(r.status === "success" ? "Fees claimed." : "Claim failed.");
       onDone();
     } catch (e) { setMsg((e as Error).message.split("\n")[0]); } finally { setBusy(false); }
   }
   return (
     <div className="card space-y-2 p-5 text-sm">
-      <div className="font-semibold">Pemilik akun?</div>
+      <div className="font-semibold">Account owner?</div>
       {isOwner && chainId === appChain.id ? (
         <>
-          <p>Wallet kamu adalah penerima fee token ini. Siap diklaim: <b>{hype(d.fees.claimable)} HYPE</b>.</p>
-          <button className="btn-primary" disabled={busy || BigInt(d.fees.claimable) === 0n} onClick={claim}>{busy ? "Mengklaim…" : "Klaim fee"}</button>
+          <p>Your wallet is this token's fee recipient. Claimable now: <b>{hype(d.fees.claimable)} HYPE</b>.</p>
+          <button className="btn-primary" disabled={busy || BigInt(d.fees.claimable) === 0n} onClick={claim}>{busy ? "Claiming…" : "Claim fees"}</button>
           {msg && <p className="text-ink-soft">{msg}</p>}
         </>
       ) : (
-        <p className="text-ink-soft">Hanya alamat <span className="mono">{short(d.recipient, 6)}</span> yang bisa mengklaim fee. Lihat <Link href="/claim" className="underline">panduan klaim</Link> untuk mengakses wallet ini dari akun pump.fun/Fomo kamu.</p>
+        <p className="text-ink-soft">Only <span className="mono">{short(d.recipient, 6)}</span> can claim the fees. See the <Link href="/claim" className="underline">claim guide</Link> to access this wallet from your pump.fun/Fomo account.</p>
       )}
     </div>
   );

@@ -13,7 +13,7 @@ type C = { address: string; hook: `0x${string}`; tokens: { token: string; name: 
 
 function addChain(c: Chain) {
   const eth = (globalThis as { ethereum?: { request: (a: unknown) => Promise<unknown> } }).ethereum;
-  if (!eth) return alert("Wallet (mis. MetaMask) tidak terdeteksi di browser ini.");
+  if (!eth) return alert("No wallet (e.g. MetaMask) detected in this browser.");
   eth.request({
     method: "wallet_addEthereumChain",
     params: [{ chainId: `0x${c.id.toString(16)}`, chainName: c.name, nativeCurrency: c.nativeCurrency, rpcUrls: c.rpcUrls.default.http, blockExplorerUrls: c.blockExplorers ? [c.blockExplorers.default.url] : [] }],
@@ -35,7 +35,7 @@ export default function ClaimGuide() {
     setBusy(poolId); setMsg(null);
     try {
       const r = await client.waitForTransactionReceipt({ hash: await sendTransactionAsync({ to: data.hook, data: encodeClaim(poolId, address), chainId: appChain.id }) });
-      setMsg(r.status === "success" ? "Fee berhasil diklaim." : "Klaim gagal.");
+      setMsg(r.status === "success" ? "Fees claimed." : "Claim failed.");
       load();
     } catch (e) { setMsg((e as Error).message.split("\n")[0]); } finally { setBusy(null); }
   }
@@ -43,60 +43,60 @@ export default function ClaimGuide() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Klaim fee kamu</h1>
+        <h1 className="text-2xl font-bold">Claim your fees</h1>
         <p className="text-sm text-ink-soft">
-          Kalau profil pump.fun/Fomo kamu di-tokenize lewat Ownd, creator fee dari setiap transaksi menumpuk di kontrak Montra atas nama
-          <b> alamat EVM wallet akunmu</b> (wallet self-custodial Privy). Hanya alamat itu yang bisa mengklaim. Ownd tidak pernah memegang fee kamu.
+          If your pump.fun or Fomo profile was tokenized on Ownd, creator fees from every trade accumulate in Montra&apos;s contract for
+          <b> your account&apos;s EVM wallet address</b> (your self-custodial Privy wallet). Only that address can claim them. Ownd never holds your fees.
         </p>
       </div>
 
       <div className="card border-bad/30 bg-bad-soft p-4 text-sm text-bad">
-        <b>Keamanan:</b> private key = kendali penuh atas dana. Jangan pernah membagikannya ke siapa pun, termasuk ke Ownd. Ownd <b>tidak akan pernah</b> meminta
-        private key atau seed phrase. Lakukan export hanya di aplikasi resmi pump.fun/Fomo, dan waspadai situs atau &quot;tool&quot; tiruan.
+        <b>Security:</b> a private key gives full control over your funds. Never share it with anyone, including Ownd. Ownd will <b>never</b> ask for
+        your private key or seed phrase. Only export it inside the official pump.fun / Fomo app, and beware of fake sites and &quot;tools&quot;.
       </div>
 
-      <Step n={1} title="Export private key wallet EVM dari akunmu">
-        <p>pump.fun dan Fomo memakai wallet embedded <b>Privy</b>. Keduanya menyediakan opsi export private key dari pengaturan akun. Lokasi menu bisa berubah, tetapi umumnya:</p>
+      <Step n={1} title="Export your account's EVM private key">
+        <p>pump.fun and Fomo use <b>Privy</b> embedded wallets, and both offer a private key export in the account settings. Menus can change, but usually:</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>Buka aplikasi/web resmi, masuk ke akunmu.</li>
-          <li>Buka <i>Profil / Settings → Wallet</i> (atau <i>Account → Export</i>).</li>
-          <li>Pilih <b>Export private key</b> untuk wallet <b>EVM</b> (bukan Solana). Biasanya perlu konfirmasi email/OTP atau biometrik.</li>
-          <li>Pastikan alamat EVM yang ditampilkan <b>sama persis</b> dengan &quot;Penerima creator fee&quot; di halaman token Ownd.</li>
+          <li>Open the official app or website and sign in.</li>
+          <li>Go to <i>Profile / Settings → Wallet</i> (or <i>Account → Export</i>).</li>
+          <li>Choose <b>Export private key</b> for the <b>EVM</b> wallet (not Solana). This usually requires an email/OTP or biometric confirmation.</li>
+          <li>Make sure the EVM address shown is <b>exactly</b> the &quot;Creator fee recipient&quot; on the Ownd token page.</li>
         </ul>
-        <p className="text-xs text-ink-mute">Langkah persisnya ditentukan oleh pump.fun/Fomo, bukan Ownd. Kalau ragu, ikuti pusat bantuan resmi platform tersebut.</p>
+        <p className="text-xs text-ink-mute">The exact steps are defined by pump.fun / Fomo, not Ownd. If in doubt, follow the platform&apos;s official help center.</p>
       </Step>
 
-      <Step n={2} title="Impor ke MetaMask">
+      <Step n={2} title="Import it into MetaMask">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Buka MetaMask → klik menu akun → <i>Add account or hardware wallet</i> → <i>Import account</i>.</li>
-          <li>Tempel private key EVM → <i>Import</i>.</li>
-          <li>Cek alamat akun baru = alamat penerima fee.</li>
+          <li>Open MetaMask → account menu → <i>Add account or hardware wallet</i> → <i>Import account</i>.</li>
+          <li>Paste the EVM private key → <i>Import</i>.</li>
+          <li>Check that the new account&apos;s address equals the fee recipient address.</li>
         </ul>
       </Step>
 
-      <Step n={3} title="Tambahkan jaringan Elysium">
+      <Step n={3} title="Add the Elysium network">
         <div className="flex flex-wrap gap-2">
-          <button className="btn-ghost" onClick={() => addChain(elysiumMainnet)}>Tambah Elysium Mainnet (99901)</button>
-          <button className="btn-ghost" onClick={() => addChain(elysiumTestnet)}>Tambah Elysium Testnet (99801)</button>
+          <button className="btn-ghost" onClick={() => addChain(elysiumMainnet)}>Add Elysium Mainnet (99901)</button>
+          <button className="btn-ghost" onClick={() => addChain(elysiumTestnet)}>Add Elysium Testnet (99801)</button>
         </div>
         <div className="mt-2 grid gap-1 text-xs text-ink-mute">
           <div>RPC: <span className="mono">{elysiumMainnet.rpcUrls.default.http[0]}</span> · Gas: HYPE · Explorer: <span className="mono">{elysiumMainnet.blockExplorers!.default.url}</span></div>
-          <div>Gas klaim dibayar dengan HYPE di Elysium. Kamu perlu sedikit HYPE di alamat tersebut.</div>
+          <div>Claiming costs gas in HYPE on Elysium, so you need a little HYPE on that address.</div>
         </div>
       </Step>
 
-      <Step n={4} title="Klaim">
+      <Step n={4} title="Claim">
         {!address || chainId !== appChain.id ? (
-          <div className="space-y-2"><p>Hubungkan wallet yang baru diimpor.</p><Connect /></div>
-        ) : !data ? <p>Memuat…</p> : data.tokens.length === 0 ? (
-          <p>Tidak ada token Ownd yang merutekan fee ke <span className="mono">{address}</span>.</p>
+          <div className="space-y-2"><p>Connect the wallet you just imported.</p><Connect /></div>
+        ) : !data ? <p>Loading…</p> : data.tokens.length === 0 ? (
+          <p>No Ownd token routes fees to <span className="mono">{address}</span>.</p>
         ) : (
           <div className="space-y-2">
             {data.tokens.map((t) => (
               <div key={t.poolId} className="flex flex-wrap items-center gap-3 rounded-lg border border-paper-line p-3">
-                <div><Link href={`/token/${t.token}`} className="font-semibold underline">{t.name} (${t.symbol})</Link><div className="text-xs text-ink-mute">@{t.username} · sudah diklaim {hype(t.claimed)} HYPE</div></div>
-                <div className="ml-auto text-sm">Siap diklaim: <b>{hype(t.claimable)} HYPE</b></div>
-                <button className="btn-primary" disabled={!!busy || BigInt(t.claimable) === 0n} onClick={() => claim(t.poolId)}>{busy === t.poolId ? "Mengklaim…" : "Klaim"}</button>
+                <div><Link href={`/token/${t.token}`} className="font-semibold underline">{t.name} (${t.symbol})</Link><div className="text-xs text-ink-mute">@{t.username} · claimed so far {hype(t.claimed)} HYPE</div></div>
+                <div className="ml-auto text-sm">Claimable: <b>{hype(t.claimable)} HYPE</b></div>
+                <button className="btn-primary" disabled={!!busy || BigInt(t.claimable) === 0n} onClick={() => claim(t.poolId)}>{busy === t.poolId ? "Claiming…" : "Claim"}</button>
               </div>
             ))}
           </div>
@@ -104,7 +104,7 @@ export default function ClaimGuide() {
         {msg && <p className="mt-2 text-ink-soft">{msg}</p>}
       </Step>
 
-      <p className="text-xs text-ink-mute">Tidak ingin profilmu di-tokenize? <Link href="/opt-out" className="underline">Ajukan opt-out</Link>.</p>
+      <p className="text-xs text-ink-mute">Don&apos;t want your profile tokenized? <Link href="/opt-out" className="underline">Request an opt-out</Link>.</p>
     </div>
   );
 }

@@ -11,11 +11,12 @@
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { createPublicClient, createWalletClient, formatEther, http, maxUint256, parseEther, type Address, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { elysiumFork, resolveNetwork, MainnetNotAllowedError } from "../src/core/chains";
 import { applySlippage, buildSwap, erc20Abi, permit2Abi, quoterAbi } from "../src/core/montra/swap";
 import { encodeClaim, readClaimable } from "../src/core/montra/claim";
 import { decodeLaunchCalldata } from "../src/core/montra/launch";
+import { UNOFFICIAL_LABEL } from "../src/core/branding";
 
 const PORT = 3100;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -24,9 +25,9 @@ const RPC = process.env.LOCAL_FORK_RPC_URL ?? "http://127.0.0.1:8545";
 const DEV_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as const;
 const DB = "e2e-fork.db";
 
-const pub = createPublicClient({ chain: elysiumFork, transport: http(RPC) });
+const pub = createPublicClient({ chain: elysiumFork, transport: http(RPC, { timeout: 120_000 }) });
 const user = privateKeyToAccount(DEV_KEY);
-const wallet = createWalletClient({ chain: elysiumFork, transport: http(RPC), account: user });
+const wallet = createWalletClient({ chain: elysiumFork, transport: http(RPC, { timeout: 120_000 }), account: user });
 
 let passed = 0;
 function check(cond: unknown, label: string): asserts cond {
@@ -83,7 +84,7 @@ async function main() {
     const ex = await api<{ profiles: { username: string; primaryWallet: string; hasEvm: boolean; status: string }[] }>("/api/profiles?platform=pumpfun");
     check(ex.status === 200 && ex.body.profiles.length > 0, `explore returned ${ex.body.profiles.length} pump.fun profiles`);
     const fomo = await api<{ profiles: unknown[]; note: string }>("/api/profiles?platform=fomo");
-    check(fomo.body.profiles.length === 0 && /read-only/.test(fomo.body.note), "Fomo is read-only");
+    check(fomo.status === 200 && /register/.test(fomo.body.note), "Fomo tab lists owner-registered profiles");
 
     let chosen: { username: string; primaryWallet: string } | null = null;
     let resolved: any = null;
@@ -113,7 +114,7 @@ async function main() {
     const decoded = decodeLaunchCalldata(prep.body.tx.data);
     check(decoded.recipients.length === 1 && decoded.recipients[0] === recipient && decoded.bps[0] === 10000n, "calldata routes 100% of creator fee to the verified address");
     check(decoded.configId === 1n, "tier 2% -> configId 1");
-    check(decoded.meta.description.startsWith("Unofficial — dibuat komunitas"), "description carries the Unofficial label");
+    check(decoded.meta.description.startsWith(UNOFFICIAL_LABEL), "description carries the Unofficial label");
     const hash = await wallet.sendTransaction({ to: prep.body.tx.to, data: prep.body.tx.data, value: BigInt(prep.body.tx.value), gas: 15_000_000n });
     const sub = await api<any>("/api/launch/submit", { method: "POST", body: JSON.stringify({ launchId: prep.body.launchId, txHash: hash }) });
     let st = sub.body;
@@ -182,6 +183,35 @@ async function main() {
     check((await repo.totalClaimed(td.poolId)) === (owner.ok ? owner.amount : -1n), "indexer recorded the claim");
     const td2 = (await api<any>(`/api/token/${token}`)).body;
     check(BigInt(td2.fees.claimed) === (owner.ok ? owner.amount : -1n) && td2.chart.length >= 2, "token page shows claimed fees + chart data");
+
+    console.log("\n[9] Fomo: owner registration -> tokenize");
+    const fomoOwner = privateKeyToAccount(generatePrivateKey());
+    const handle = `ownd_e2e_${Date.now().toString(36)}`;
+    const unreg = (await api<any>(`/api/resolve?platform=fomo&id=${handle}`)).body;
+    check(unreg.profile.level === "unverified" && unreg.canTokenize === false, "unregistered Fomo profile cannot be tokenized");
+    const chal = await api<any>(`/api/fomo/register?handle=@${handle}&address=${fomoOwner.address}`);
+    check(chal.status === 200 && chal.body.message.includes(`@${handle}`), "registration challenge issued");
+    const strangerSig = await user.signMessage({ message: chal.body.message });
+    const badReg = await api<any>("/api/fomo/register", { method: "POST", body: JSON.stringify({ handle, address: fomoOwner.address, message: chal.body.message, signature: strangerSig }) });
+    check(badReg.status === 401, "registration signed by another wallet is rejected");
+    const reg = await api<any>("/api/fomo/register", { method: "POST", body: JSON.stringify({ handle, address: fomoOwner.address, message: chal.body.message, signature: await fomoOwner.signMessage({ message: chal.body.message }) }) });
+    check(reg.status === 200, `@${handle} registered to ${fomoOwner.address}`);
+    const dupReg = await api<any>(`/api/fomo/register?handle=${handle}&address=${user.address}`);
+    check(dupReg.status === 409, "a handle can only be registered once");
+    const fx = (await api<any>("/api/profiles?platform=fomo")).body;
+    check(fx.profiles.some((p: any) => p.username === handle), "registered profile appears in the Fomo Explore tab");
+    const fres = (await api<any>(`/api/resolve?platform=fomo&id=${handle}`)).body;
+    check(fres.profile.level === "verified" && fres.canTokenize && fres.profile.evmAddress === fomoOwner.address, "registered Fomo profile is verified and tokenizable");
+    await idx.tick();
+    const fprep = await api<any>("/api/launch/prepare", { method: "POST", body: JSON.stringify({ platform: "fomo", id: handle, tierPct: 3, name: "E2E Owner", symbol: "EOWNR", recipient: fomoOwner.address }) });
+    check(fprep.status === 200 && decodeLaunchCalldata(fprep.body.tx.data).recipients[0] === fomoOwner.address, "Fomo launch calldata routes fees to the registered wallet");
+    const fhash = await wallet.sendTransaction({ to: fprep.body.tx.to, data: fprep.body.tx.data, value: 0n, gas: 15_000_000n });
+    const fsub = await api<any>("/api/launch/submit", { method: "POST", body: JSON.stringify({ launchId: fprep.body.launchId, txHash: fhash }) });
+    let fst = fsub.body;
+    for (let i = 0; i < 20 && fst.status === "pending"; i++) { await new Promise((r) => setTimeout(r, 1000)); fst = (await api<any>(`/api/launch/${fprep.body.launchId}`)).body; }
+    check(fst.status === "confirmed", `Fomo token launched: ${fst.token}`);
+    const ftd = (await api<any>(`/api/token/${fst.token}`)).body;
+    check(ftd.recipient === fomoOwner.address && ftd.platform === "fomo", "Fomo token page shows the registered owner as fee recipient");
 
     console.log(`\nALL PASSED (${passed} checks)`);
   } finally {

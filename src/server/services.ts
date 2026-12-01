@@ -5,7 +5,7 @@ import { assertCalldataRoutesTo, buildLaunchParams, encodeLaunchCalldata, Launch
 import { decodeLaunchEvent } from "../core/montra/events";
 import { readClaimable } from "../core/montra/claim";
 import { hypePerToken, montraPoolKey, readSlot0 } from "../core/montra/pool";
-import { resolveFomoUnverified, FOMO_TOKENIZATION_ENABLED } from "../core/resolver/fomo";
+import { buildFomoRegistrationMessage, FOMO_TOKENIZATION_ENABLED, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "../core/resolver/fomo";
 import type { Platform, ProfileSummary, ResolvedProfile } from "../core/resolver/types";
 import * as repo from "../db/repo";
 import { montra, montraAvailability, network, publicClient, pumpfun } from "./config";
@@ -18,22 +18,28 @@ export class HttpError extends Error {
 
 export function parsePlatform(p: unknown): Platform {
   if (p === "pumpfun" || p === "fomo") return p;
-  throw new HttpError(400, "platform harus pumpfun atau fomo");
+  throw new HttpError(400, "platform must be pumpfun or fomo");
 }
 
 export async function resolveProfile(platform: Platform, id: string): Promise<ResolvedProfile> {
-  if (platform === "fomo") return resolveFomoUnverified(id);
+  if (platform === "fomo") {
+    const handle = normalizeFomoHandle(id);
+    if (!handle) throw new HttpError(400, "Enter a valid Fomo handle (letters, numbers, _ or .).");
+    const reg = await repo.fomoRegistration(handle);
+    const client = publicClient();
+    return resolveFomo(handle, reg ? { handle: reg.handle, address: getAddress(reg.address), signature: reg.signature as Hex, createdAt: reg.created_at } : null, { getCode: (address) => client.getCode({ address }) });
+  }
   const clean = id.trim();
   if (!/^[A-Za-z0-9]{20,64}$/.test(clean) && !/^0x[0-9a-fA-F]{40}$/.test(clean)) {
-    throw new HttpError(400, "Masukkan alamat Solana/EVM atau URL profil pump.fun (bukan username).");
+    throw new HttpError(400, "Enter a pump.fun Solana/EVM address or profile URL (not a username).");
   }
   let p;
   try {
     p = await pumpfun().resolve(clean);
   } catch (e) {
-    throw new HttpError(502, `Gagal menghubungi sumber profil: ${(e as Error).message}`);
+    throw new HttpError(502, `Could not reach the profile source: ${(e as Error).message}`);
   }
-  if (!p) throw new HttpError(404, "Profil tidak ditemukan");
+  if (!p) throw new HttpError(404, "Profile not found");
   return p;
 }
 
@@ -41,9 +47,7 @@ export async function resolveProfile(platform: Platform, id: string): Promise<Re
 let topCache: { at: number; key: string; data: ProfileSummary[] } | null = null;
 
 export async function exploreProfiles(platform: Platform, offset = 0, limit = 48) {
-  if (platform === "fomo") {
-    return { platform, profiles: [], note: "Profil Fomo hanya read-only: belum ada sumber resmi untuk alamat EVM, jadi tokenisasi Fomo dinonaktifkan." };
-  }
+  if (platform === "fomo") return exploreFomo();
   const key = `${offset}:${limit}`;
   let list: ProfileSummary[];
   if (topCache && topCache.key === key && Date.now() - topCache.at < 5 * 60_000) list = topCache.data;
@@ -66,6 +70,61 @@ export async function exploreProfiles(platform: Platform, offset = 0, limit = 48
     });
   }
   return { platform, profiles };
+}
+
+async function exploreFomo() {
+  const regs = await repo.listFomoRegistrations();
+  const opted = await repo.optedOutSet();
+  const profiles = [];
+  for (const r of regs) {
+    if (opted.has(`fomo:${r.handle}`)) continue;
+    const own = await repo.liveLaunchForProfile("fomo", r.handle);
+    const onchain = await repo.onchainByRecipient(r.address as Address);
+    profiles.push({
+      platform: "fomo" as const, profileId: r.handle, username: r.handle, avatarUrl: null, followers: null, xUsername: null,
+      primaryWallet: r.handle, reportedEvmAddress: getAddress(r.address), profileUrl: `https://fomo.family/@${r.handle}`,
+      status: own ? "tokenized" : onchain.length ? "onchain" : "available", token: own?.token ?? onchain[0]?.token ?? null, hasEvm: true,
+    });
+  }
+  return {
+    platform: "fomo" as const,
+    profiles,
+    note: "Fomo has no public API, so Fomo profiles appear here once their owner registers them by signing with the Fomo account's EVM wallet. The handle link is self-attested.",
+  };
+}
+
+// -------- Fomo registration --------
+export async function fomoRegistrationChallenge(handleInput: string, addressInput: string) {
+  const handle = normalizeFomoHandle(handleInput);
+  if (!handle) throw new HttpError(400, "Enter a valid Fomo handle (letters, numbers, _ or .).");
+  if (!isAddress(addressInput, { strict: false })) throw new HttpError(400, "Connect the EVM wallet of your Fomo account first.");
+  const address = getAddress(addressInput);
+  const existing = await repo.fomoRegistration(handle);
+  if (existing) throw new HttpError(409, `@${handle} is already registered to ${getAddress(existing.address)}.`, "ALREADY_REGISTERED");
+  const byAddr = await repo.fomoRegistrationByAddress(address);
+  if (byAddr) throw new HttpError(409, `This wallet is already registered for @${byAddr.handle}.`, "ADDRESS_TAKEN");
+  const issuedAt = new Date().toISOString();
+  return { handle, address, issuedAt, message: buildFomoRegistrationMessage({ handle, address, issuedAt }) };
+}
+
+const FOMO_REG_ERRORS = {
+  BAD_HANDLE: [400, "Invalid Fomo handle."],
+  BAD_ADDRESS: [400, "Invalid address."],
+  EXPIRED: [422, "The message expired. Request a new one."],
+  MESSAGE_MISMATCH: [422, "The message does not match the handle/address."],
+  BAD_SIGNATURE: [401, "The signature does not come from this address."],
+} as const;
+
+export async function submitFomoRegistration(body: { handle: unknown; address: unknown; message: unknown; signature: unknown }) {
+  if (typeof body.handle !== "string" || typeof body.address !== "string" || typeof body.message !== "string" || typeof body.signature !== "string") throw new HttpError(400, "Invalid input");
+  const v = await verifyFomoRegistration({ handle: body.handle, address: body.address, message: body.message, signature: body.signature as Hex });
+  if (!v.ok) throw new HttpError(FOMO_REG_ERRORS[v.error][0], FOMO_REG_ERRORS[v.error][1], v.error);
+  // Fees must be claimable: require a plain EOA on the active chain.
+  const code = await publicClient().getCode({ address: v.address }).catch(() => "error");
+  if (code && code !== "0x") throw new HttpError(422, "This address is not a plain EOA on Elysium (contract or EIP-7702 delegation), so it may not be able to receive fees.", "NOT_EOA");
+  const inserted = await repo.insertFomoRegistration({ handle: v.handle, address: v.address, message: body.message, signature: body.signature as Hex });
+  if (!inserted) throw new HttpError(409, "This handle or wallet is already registered.", "ALREADY_REGISTERED");
+  return { ok: true, handle: v.handle, address: v.address };
 }
 
 // -------- tokenize --------
@@ -103,11 +162,11 @@ export async function resolveForTokenize(platform: Platform, id: string) {
 
 export async function prepareLaunch(body: { platform: unknown; id: unknown; tierPct: unknown; name: unknown; symbol: unknown; recipient: unknown; initialBuyHype?: unknown }) {
   const platform = parsePlatform(body.platform);
-  if (typeof body.id !== "string" || typeof body.recipient !== "string" || !isAddress(body.recipient, { strict: false })) throw new HttpError(400, "Input tidak valid");
+  if (typeof body.id !== "string" || typeof body.recipient !== "string" || !isAddress(body.recipient, { strict: false })) throw new HttpError(400, "Invalid input");
   const ms = montraAvailability();
   if (!ms.available) throw new HttpError(503, ms.reason!, "MONTRA_UNAVAILABLE");
   const idx = await indexerStatus();
-  if (!idx.synced) throw new HttpError(503, `Indexer belum sinkron (tertinggal ${idx.lag ?? "?"} blok). Tokenisasi ditunda agar deteksi duplikat on-chain akurat.`, "INDEXER_LAG");
+  if (!idx.synced) throw new HttpError(503, `The indexer is not in sync (${idx.lag ?? "?"} blocks behind). Tokenization is paused so on-chain duplicate detection stays accurate.`, "INDEXER_LAG");
   // Always re-resolve fresh; never trust client-provided addresses.
   const profile = await resolveProfile(platform, body.id);
   const duplicates = await repo.duplicateCheck({ platform, profileId: profile.profileId, evmAddress: profile.evmAddress ?? profile.reportedEvmAddress, username: profile.username, avatarUrl: profile.avatarUrl });
@@ -159,9 +218,9 @@ export async function prepareLaunch(body: { platform: unknown; id: unknown; tier
 export async function submitLaunch(body: { launchId: unknown; txHash: unknown }) {
   const id = Number(body.launchId);
   const txHash = String(body.txHash ?? "");
-  if (!Number.isInteger(id) || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw new HttpError(400, "Input tidak valid");
+  if (!Number.isInteger(id) || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw new HttpError(400, "Invalid input");
   const row = await repo.launchById(id);
-  if (!row || row.status !== "prepared") throw new HttpError(409, "Launch tidak dalam status prepared");
+  if (!row || row.status !== "prepared") throw new HttpError(409, "Launch is not in the prepared state");
   const client = publicClient();
   const addrs = await montra();
   let tx;
@@ -169,14 +228,14 @@ export async function submitLaunch(body: { launchId: unknown; txHash: unknown })
     tx = await client.getTransaction({ hash: txHash as Hex }).catch(() => undefined);
     if (!tx) await new Promise((r) => setTimeout(r, 1000));
   }
-  if (!tx) throw new HttpError(404, "Transaksi belum terlihat di jaringan");
-  if (!tx.to || getAddress(tx.to) !== getAddress(addrs.factory)) throw new HttpError(422, "Transaksi bukan ke factory Montra");
+  if (!tx) throw new HttpError(404, "Transaction not visible on the network yet");
+  if (!tx.to || getAddress(tx.to) !== getAddress(addrs.factory)) throw new HttpError(422, "Transaction is not sent to the Montra factory");
   // Re-check the exact signed calldata routes fees to the verified recipient.
   assertCalldataRoutesTo(tx.input, row.recipient as Address, tx.value);
   try {
     await repo.markSubmitted(id, txHash as Hex);
   } catch {
-    throw new HttpError(409, "Profil ini sudah punya token live");
+    throw new HttpError(409, "This profile already has a live token");
   }
   return refreshLaunch(id);
 }
@@ -184,7 +243,7 @@ export async function submitLaunch(body: { launchId: unknown; txHash: unknown })
 /** Confirm a pending launch on demand (same logic as the indexer). */
 export async function refreshLaunch(id: number) {
   let row = await repo.launchById(id);
-  if (!row) throw new HttpError(404, "Launch tidak ditemukan");
+  if (!row) throw new HttpError(404, "Launch not found");
   if (row.status === "pending" && row.tx_hash) {
     const client = publicClient();
     const addrs = await montra();
@@ -208,12 +267,12 @@ export async function refreshLaunch(id: number) {
 
 // -------- token page --------
 export async function tokenDetails(token: string) {
-  if (!isAddress(token, { strict: false })) throw new HttpError(400, "Alamat token tidak valid");
+  if (!isAddress(token, { strict: false })) throw new HttpError(400, "Invalid token address");
   const t = getAddress(token);
   const own = await repo.owndLaunchByToken(t);
-  if (!own) throw new HttpError(404, "Token ini tidak diluncurkan lewat Ownd");
+  if (!own) throw new HttpError(404, "This token was not launched through Ownd");
   const hidden = await repo.isOptedOut(own.platform, own.profile_id);
-  if (hidden) throw new HttpError(410, "Pemilik akun memilih opt-out; token ini disembunyikan dari Ownd.");
+  if (hidden) throw new HttpError(410, "The account owner opted out; this token is hidden on Ownd.");
   const addrs = await montra();
   const client = publicClient();
   const poolId = own.pool_id as Hex;
@@ -260,24 +319,24 @@ export async function listTokens() {
 export async function optOutChallenge(platform: Platform, id: string) {
   const profile = await resolveProfile(platform, id);
   const address = profile.evmAddress ?? profile.reportedEvmAddress;
-  if (!address) throw new HttpError(422, "Profil ini tidak punya alamat EVM untuk membuktikan kepemilikan.");
+  if (!address) throw new HttpError(422, "This profile has no EVM address to prove ownership with.");
   const issuedAt = new Date().toISOString();
   return { profileId: profile.profileId, username: profile.username, address, issuedAt, message: buildOptOutMessage({ platform, profileId: profile.profileId, username: profile.username, address, issuedAt }) };
 }
 
 const OPT_OUT_ERRORS = {
-  EXPIRED: [422, "Pesan kedaluwarsa. Minta pesan baru."],
-  MESSAGE_MISMATCH: [422, "Isi pesan tidak cocok dengan profil."],
-  BAD_SIGNATURE: [401, "Tanda tangan tidak berasal dari alamat EVM pemilik profil."],
+  EXPIRED: [422, "The message expired. Request a new one."],
+  MESSAGE_MISMATCH: [422, "The message does not match this profile."],
+  BAD_SIGNATURE: [401, "The signature is not from the profile owner's EVM address."],
 } as const;
 
 export async function submitOptOut(body: { platform: unknown; id: unknown; message: unknown; signature: unknown }) {
   const platform = parsePlatform(body.platform);
-  if (typeof body.id !== "string" || typeof body.message !== "string" || typeof body.signature !== "string") throw new HttpError(400, "Input tidak valid");
+  if (typeof body.id !== "string" || typeof body.message !== "string" || typeof body.signature !== "string") throw new HttpError(400, "Invalid input");
   const profile = await resolveProfile(platform, body.id);
   // Opt-out is the safe direction, so the platform-reported address is enough (even if not fully verified).
   const address = profile.evmAddress ?? profile.reportedEvmAddress;
-  if (!address) throw new HttpError(422, "Profil ini tidak punya alamat EVM.");
+  if (!address) throw new HttpError(422, "This profile has no EVM address.");
   const v = await verifyOptOut({ platform, profileId: profile.profileId, username: profile.username, address, message: body.message, signature: body.signature as Hex });
   if (!v.ok) throw new HttpError(OPT_OUT_ERRORS[v.error][0], OPT_OUT_ERRORS[v.error][1], v.error);
   await repo.recordOptOut({ platform, profileId: profile.profileId, address, message: body.message, signature: body.signature as Hex });
@@ -286,7 +345,7 @@ export async function submitOptOut(body: { platform: unknown; id: unknown; messa
 
 // -------- claim helper --------
 export async function claimableFor(address: string) {
-  if (!isAddress(address, { strict: false })) throw new HttpError(400, "Alamat tidak valid");
+  if (!isAddress(address, { strict: false })) throw new HttpError(400, "Invalid address");
   const a = getAddress(address);
   const rows = (await repo.listOwndTokens({ includeHidden: true })).filter((r) => r.recipient.toLowerCase() === a.toLowerCase() && r.pool_id);
   const addrs = await montra();

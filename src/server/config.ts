@@ -45,7 +45,7 @@ export function montraAvailability(): { available: boolean; reason?: string } {
   const n = network();
   const hasOverride = !!(process.env.MONTRA_FACTORY_OVERRIDE && process.env.MONTRA_HOOK_OVERRIDE);
   if (n.name === "testnet" && !hasOverride) {
-    return { available: false, reason: "Montra belum ter-deploy di Elysium testnet. Deploy MockMontra lalu set MONTRA_FACTORY_OVERRIDE dan MONTRA_HOOK_OVERRIDE untuk mengaktifkan tokenisasi." };
+    return { available: false, reason: "Montra is not deployed on Elysium testnet. Deploy MockMontra and set MONTRA_FACTORY_OVERRIDE and MONTRA_HOOK_OVERRIDE to enable tokenization." };
   }
   return { available: true };
 }

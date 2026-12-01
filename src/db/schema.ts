@@ -101,6 +101,15 @@ CREATE TABLE IF NOT EXISTS swaps (
 );
 CREATE INDEX IF NOT EXISTS idx_swaps_pool ON swaps(pool_id, block_number);
 
+-- Fomo profiles registered by their owners (signature from the Fomo account's EVM wallet).
+CREATE TABLE IF NOT EXISTS fomo_registrations (
+  handle         TEXT PRIMARY KEY,            -- lowercase, no @
+  address        TEXT NOT NULL UNIQUE,        -- lowercase EVM address
+  message        TEXT NOT NULL,
+  signature      TEXT NOT NULL,
+  created_at     TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS indexer_state (
   key            TEXT PRIMARY KEY,
   value          TEXT NOT NULL

@@ -122,25 +122,25 @@ export function buildLaunchParams(input: BuildLaunchInput): LaunchParams {
   const { profile } = input;
   const enabled = input.enabledPlatforms ?? ["pumpfun"];
   if (!enabled.includes(profile.platform)) {
-    throw new LaunchGuardError("PLATFORM_DISABLED", `Tokenisasi untuk platform ${profile.platform} belum diaktifkan.`);
+    throw new LaunchGuardError("PLATFORM_DISABLED", `Tokenization for ${profile.platform} is not enabled.`);
   }
   // Rule 1: verified recipient only.
   if (profile.level !== "verified" || !profile.evmAddress) {
-    throw new LaunchGuardError("UNVERIFIED_RECIPIENT", "Alamat penerima belum terverifikasi. Launch ditolak.");
+    throw new LaunchGuardError("UNVERIFIED_RECIPIENT", "The recipient address is not verified. Launch refused.");
   }
   if (!isAddress(input.recipient, { strict: false }) || input.recipient.toLowerCase() === zeroAddress) {
-    throw new LaunchGuardError("INVALID_RECIPIENT", "Alamat penerima tidak valid.");
+    throw new LaunchGuardError("INVALID_RECIPIENT", "Invalid recipient address.");
   }
   if (getAddress(input.recipient) !== getAddress(profile.evmAddress)) {
-    throw new LaunchGuardError("RECIPIENT_MISMATCH", "Alamat penerima tidak sama dengan alamat terverifikasi profil.");
+    throw new LaunchGuardError("RECIPIENT_MISMATCH", "The recipient does not match the profile's verified address.");
   }
   // Opt-out + Rule 2: one profile = one token.
   if (input.duplicates.optedOut) {
-    throw new LaunchGuardError("OPTED_OUT", "Pemilik akun telah memilih opt-out. Profil ini tidak bisa di-tokenize.");
+    throw new LaunchGuardError("OPTED_OUT", "The account owner opted out. This profile cannot be tokenized.");
   }
   if (input.duplicates.existing.length > 0) {
     const e = input.duplicates.existing[0];
-    throw new LaunchGuardError("ALREADY_TOKENIZED", `Profil ini sudah punya token (${e.token}, sumber: ${e.source}).`);
+    throw new LaunchGuardError("ALREADY_TOKENIZED", `This profile already has a token (${e.token}, source: ${e.source}).`);
   }
   const configId = (() => {
     try {
@@ -151,20 +151,20 @@ export function buildLaunchParams(input: BuildLaunchInput): LaunchParams {
   })();
 
   const name = input.name.trim();
-  if (!name || [...name].length > NAME_MAX) throw new LaunchGuardError("INVALID_NAME", `Nama token wajib 1–${NAME_MAX} karakter.`);
+  if (!name || [...name].length > NAME_MAX) throw new LaunchGuardError("INVALID_NAME", `Token name must be 1–${NAME_MAX} characters.`);
   const symbol = input.symbol.trim();
-  if (!/^[A-Z0-9]{1,10}$/.test(symbol)) throw new LaunchGuardError("INVALID_SYMBOL", "Ticker wajib 1–10 karakter A–Z/0–9.");
+  if (!/^[A-Z0-9]{1,10}$/.test(symbol)) throw new LaunchGuardError("INVALID_SYMBOL", "Ticker must be 1–10 characters A–Z/0–9.");
   // Rule 3: no platform branding in name/symbol.
   if (containsBrand(name) || containsBrand(symbol)) {
-    throw new LaunchGuardError("BRANDING", "Nama/ticker tidak boleh memakai nama atau merek Fomo/pump.fun.");
+    throw new LaunchGuardError("BRANDING", "Name/ticker must not use the Fomo or pump.fun name or brand.");
   }
 
   const initialBuyHype = input.initialBuyHype ?? 0n;
   const minTokensOut = input.minTokensOut ?? 0n;
   if (initialBuyHype < 0n || initialBuyHype > MAX_INITIAL_BUY || minTokensOut < 0n) {
-    throw new LaunchGuardError("INVALID_AMOUNT", "Jumlah initial buy tidak valid.");
+    throw new LaunchGuardError("INVALID_AMOUNT", "Invalid initial buy amount.");
   }
-  if (!/^0x[0-9a-fA-F]{64}$/.test(input.salt)) throw new LaunchGuardError("INVALID_AMOUNT", "Salt tidak valid.");
+  if (!/^0x[0-9a-fA-F]{64}$/.test(input.salt)) throw new LaunchGuardError("INVALID_AMOUNT", "Invalid salt.");
 
   const description = buildDescription({ username: profile.username, platform: profile.platform });
   if (!description.startsWith(UNOFFICIAL_LABEL)) throw new Error("invariant: unofficial label missing");
@@ -214,6 +214,6 @@ export function assertCalldataRoutesTo(data: Hex, recipient: Address, value: big
     p.bps[0] === BPS_DENOMINATOR &&
     p.initialBuyHype === value &&
     p.meta.description.startsWith(UNOFFICIAL_LABEL);
-  if (!ok) throw new LaunchGuardError("CALLDATA_MISMATCH", "Calldata launch tidak merutekan fee ke alamat terverifikasi.");
+  if (!ok) throw new LaunchGuardError("CALLDATA_MISMATCH", "Launch calldata does not route fees to the verified address.");
   return p;
 }

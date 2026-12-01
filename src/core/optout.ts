@@ -7,7 +7,7 @@ export function buildOptOutMessage(p: { platform: Platform; profileId: string; u
   return [
     "Ownd opt-out request",
     "",
-    "Saya pemilik akun ini dan meminta Ownd menyembunyikan token profil saya serta menolak tokenisasi baru.",
+    "I own this account and ask Ownd to hide my profile token and refuse new tokenization.",
     `Platform: ${p.platform}`,
     `Profile ID: ${p.profileId}`,
     `Handle: ${p.username}`,
