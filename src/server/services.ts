@@ -1,4 +1,5 @@
-import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
+import { getAddress, isAddress, type Address, type Hex } from "viem";
+import { buildOptOutMessage, verifyOptOut } from "../core/optout";
 import { FEE_TIERS, creatorSharePct, MONTRA_PROTOCOL_FEE_PCT } from "../core/montra/constants";
 import { assertCalldataRoutesTo, buildLaunchParams, encodeLaunchCalldata, LaunchGuardError, suggestTokenIdentity } from "../core/montra/launch";
 import { decodeLaunchEvent } from "../core/montra/events";
@@ -59,16 +60,28 @@ export async function exploreProfiles(platform: Platform, offset = 0, limit = 48
 }
 
 // -------- tokenize --------
+/** Rule 2 depends on the on-chain index being current; refuse launches while it lags. */
+export async function indexerStatus() {
+  const n = network();
+  const max = BigInt(process.env.MAX_INDEXER_LAG_BLOCKS ?? "5000");
+  const last = await repo.getState(`${n.name}:launches:last`);
+  const head = await publicClient().getBlockNumber();
+  const lag = last ? head - BigInt(last) : null;
+  return { synced: max === 0n || (lag !== null && lag <= max), lag: lag === null ? null : Number(lag), maxLag: Number(max) };
+}
+
 export async function resolveForTokenize(platform: Platform, id: string) {
   const profile = await resolveProfile(platform, id);
   const duplicates = await repo.duplicateCheck({ platform, profileId: profile.profileId, evmAddress: profile.evmAddress ?? profile.reportedEvmAddress, username: profile.username, avatarUrl: profile.avatarUrl });
   const addrs = await montra();
   const n = network();
   const enabled = platform === "pumpfun" || FOMO_TOKENIZATION_ENABLED;
+  const indexer = await indexerStatus();
   return {
     profile,
     duplicates,
-    canTokenize: enabled && profile.level === "verified" && duplicates.existing.length === 0 && !duplicates.optedOut,
+    indexer,
+    canTokenize: enabled && indexer.synced && profile.level === "verified" && duplicates.existing.length === 0 && !duplicates.optedOut,
     suggested: suggestTokenIdentity(profile.username),
     tiers: FEE_TIERS.map((t) => ({ pct: t.pct, isDefault: !!t.isDefault, montraPct: MONTRA_PROTOCOL_FEE_PCT, creatorPct: creatorSharePct(t.pct) })),
     network: { name: n.name, chainId: n.chain.id },
@@ -79,6 +92,8 @@ export async function resolveForTokenize(platform: Platform, id: string) {
 export async function prepareLaunch(body: { platform: unknown; id: unknown; tierPct: unknown; name: unknown; symbol: unknown; recipient: unknown; initialBuyHype?: unknown }) {
   const platform = parsePlatform(body.platform);
   if (typeof body.id !== "string" || typeof body.recipient !== "string" || !isAddress(body.recipient, { strict: false })) throw new HttpError(400, "Input tidak valid");
+  const idx = await indexerStatus();
+  if (!idx.synced) throw new HttpError(503, `Indexer belum sinkron (tertinggal ${idx.lag ?? "?"} blok). Tokenisasi ditunda agar deteksi duplikat on-chain akurat.`, "INDEXER_LAG");
   // Always re-resolve fresh; never trust client-provided addresses.
   const profile = await resolveProfile(platform, body.id);
   const duplicates = await repo.duplicateCheck({ platform, profileId: profile.profileId, evmAddress: profile.evmAddress ?? profile.reportedEvmAddress, username: profile.username, avatarUrl: profile.avatarUrl });
@@ -228,40 +243,29 @@ export async function listTokens() {
 }
 
 // -------- opt-out --------
-export function optOutMessage(p: { platform: Platform; profileId: string; username: string; address: Address; issuedAt: string }) {
-  return [
-    "Ownd opt-out request",
-    "",
-    "Saya pemilik akun ini dan meminta Ownd menyembunyikan token profil saya serta menolak tokenisasi baru.",
-    `Platform: ${p.platform}`,
-    `Profile ID: ${p.profileId}`,
-    `Handle: ${p.username}`,
-    `Address: ${p.address}`,
-    `Issued At: ${p.issuedAt}`,
-  ].join("\n");
-}
-
 export async function optOutChallenge(platform: Platform, id: string) {
   const profile = await resolveProfile(platform, id);
   const address = profile.evmAddress ?? profile.reportedEvmAddress;
   if (!address) throw new HttpError(422, "Profil ini tidak punya alamat EVM untuk membuktikan kepemilikan.");
   const issuedAt = new Date().toISOString();
-  return { profileId: profile.profileId, username: profile.username, address, issuedAt, message: optOutMessage({ platform, profileId: profile.profileId, username: profile.username, address, issuedAt }) };
+  return { profileId: profile.profileId, username: profile.username, address, issuedAt, message: buildOptOutMessage({ platform, profileId: profile.profileId, username: profile.username, address, issuedAt }) };
 }
+
+const OPT_OUT_ERRORS = {
+  EXPIRED: [422, "Pesan kedaluwarsa. Minta pesan baru."],
+  MESSAGE_MISMATCH: [422, "Isi pesan tidak cocok dengan profil."],
+  BAD_SIGNATURE: [401, "Tanda tangan tidak berasal dari alamat EVM pemilik profil."],
+} as const;
 
 export async function submitOptOut(body: { platform: unknown; id: unknown; message: unknown; signature: unknown }) {
   const platform = parsePlatform(body.platform);
   if (typeof body.id !== "string" || typeof body.message !== "string" || typeof body.signature !== "string") throw new HttpError(400, "Input tidak valid");
   const profile = await resolveProfile(platform, body.id);
+  // Opt-out is the safe direction, so the platform-reported address is enough (even if not fully verified).
   const address = profile.evmAddress ?? profile.reportedEvmAddress;
   if (!address) throw new HttpError(422, "Profil ini tidak punya alamat EVM.");
-  const m = body.message.match(/^Issued At: (.+)$/m);
-  const issued = m ? Date.parse(m[1]) : NaN;
-  if (!Number.isFinite(issued) || Math.abs(Date.now() - issued) > 15 * 60_000) throw new HttpError(422, "Pesan kedaluwarsa. Minta pesan baru.");
-  const expected = optOutMessage({ platform, profileId: profile.profileId, username: profile.username, address, issuedAt: m![1] });
-  if (expected !== body.message) throw new HttpError(422, "Isi pesan tidak cocok dengan profil.");
-  const ok = await verifyMessage({ address, message: body.message, signature: body.signature as Hex }).catch(() => false);
-  if (!ok) throw new HttpError(401, "Tanda tangan tidak berasal dari alamat EVM pemilik profil.");
+  const v = await verifyOptOut({ platform, profileId: profile.profileId, username: profile.username, address, message: body.message, signature: body.signature as Hex });
+  if (!v.ok) throw new HttpError(OPT_OUT_ERRORS[v.error][0], OPT_OUT_ERRORS[v.error][1], v.error);
   await repo.recordOptOut({ platform, profileId: profile.profileId, address, message: body.message, signature: body.signature as Hex });
   return { ok: true, profileId: profile.profileId };
 }

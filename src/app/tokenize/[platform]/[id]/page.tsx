@@ -14,6 +14,7 @@ interface ResolveRes {
   profile: ResolvedProfile;
   duplicates: { existing: { token: string; source: "ownd" | "onchain" | "imitation" }[]; optedOut: boolean };
   canTokenize: boolean;
+  indexer: { synced: boolean; lag: number | null; maxLag: number };
   suggested: { name: string; symbol: string };
   tiers: { pct: number; isDefault: boolean; montraPct: number; creatorPct: number }[];
   network: { name: string; chainId: number };
@@ -131,6 +132,11 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
           </div>
         </section>
 
+        {!data.indexer.synced && (
+          <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn">
+            <b>Indexer belum sinkron</b> (tertinggal {data.indexer.lag ?? "?"} blok). Tokenisasi ditunda sampai semua launch Montra on-chain tercatat, supaya aturan satu profil = satu token bisa dicek.
+          </section>
+        )}
         {(data.duplicates.existing.length > 0 || data.duplicates.optedOut) && (
           <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn">
             {data.duplicates.optedOut && <p><b>Pemilik akun memilih opt-out.</b> Profil ini tidak bisa di-tokenize.</p>}
