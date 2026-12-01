@@ -90,8 +90,8 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
-  if (err && !data) return <div className="card border-bad/40 bg-bad-soft p-4 text-sm text-bad">{err}</div>;
-  if (!data) return <div className="card h-64 animate-pulse" />;
+  if (err && !data) return <div className="rounded-2xl border border-bad/30 bg-bad-soft p-4 text-sm text-bad">{err}</div>;
+  if (!data) return <div className="skeleton h-64" />;
   const p = data.profile;
   const t = data.tiers.find((x) => x.pct === tier)!;
 
@@ -101,21 +101,21 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
         <div className="card flex items-center gap-4 p-5">
           <Avatar src={p.avatarUrl} alt={p.username} size={56} />
           <div className="min-w-0">
-            <div className="text-xl font-bold">@{p.username}</div>
+            <div className="font-display text-2xl font-extrabold">@{p.username}</div>
             <div className="text-sm text-ink-mute">{p.platform === "pumpfun" ? <>pump.fun · {compact(p.followers)} followers</> : "Fomo · owner-registered"}</div>
           </div>
           <div className="ml-auto"><Unofficial /></div>
         </div>
 
         <section className="card space-y-3 p-5">
-          <h2 className="font-semibold">1. Creator fee recipient</h2>
+          <h2 className="font-display text-lg font-bold">1. Creator fee recipient</h2>
           {p.level === "verified" ? (
-            <div className="rounded-lg border border-good/30 bg-good-soft p-3">
+            <div className="rounded-xl border border-good/30 bg-good-soft p-4">
               <div className="text-xs font-medium text-good">VERIFIED</div>
               <div className="mono mt-1 text-ink">{p.evmAddress}</div>
             </div>
           ) : (
-            <div className="rounded-lg border border-bad/30 bg-bad-soft p-3 text-sm text-bad">
+            <div className="rounded-xl border border-bad/30 bg-bad-soft p-4 text-sm text-bad">
               <b>Not verified — tokenization refused.</b>
               <ul className="mt-1 list-disc pl-5">{p.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
               {p.platform === "fomo" && <p className="mt-2">Are you @{p.username}? <Link className="underline" href={`/fomo/register?handle=${p.username}`}>Register your Fomo profile</Link>.</p>}
@@ -135,15 +135,15 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
         </section>
 
         {!data.montraStatus.available && (
-          <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn"><b>Tokenization is not active on this network.</b> {data.montraStatus.reason}</section>
+          <section className="rounded-2xl border border-warn/30 bg-warn-soft p-5 text-sm text-warn"><b>Tokenization is not active on this network.</b> {data.montraStatus.reason}</section>
         )}
         {data.montraStatus.available && !data.indexer.synced && (
-          <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn">
+          <section className="rounded-2xl border border-warn/30 bg-warn-soft p-5 text-sm text-warn">
             <b>Indexer not in sync</b> ({data.indexer.lag ?? "?"} blocks behind). Tokenization is paused until every on-chain Montra launch is indexed, so the one-profile-one-token rule can be enforced.
           </section>
         )}
         {(data.duplicates.existing.length > 0 || data.duplicates.optedOut) && (
-          <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn">
+          <section className="rounded-2xl border border-warn/30 bg-warn-soft p-5 text-sm text-warn">
             {data.duplicates.optedOut && <p><b>The account owner opted out.</b> This profile cannot be tokenized.</p>}
             {data.duplicates.existing.length > 0 && (
               <>
@@ -159,10 +159,10 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
         )}
 
         <section className={`card space-y-4 p-5 ${data.canTokenize ? "" : "pointer-events-none opacity-50"}`}>
-          <h2 className="font-semibold">2. Fee tier & token identity</h2>
+          <h2 className="font-display text-lg font-bold">2. Fee tier & token identity</h2>
           <div className="flex flex-wrap gap-2">
             {data.tiers.map((x) => (
-              <button key={x.pct} onClick={() => setTier(x.pct)} className={`rounded-lg border px-4 py-2 text-sm ${tier === x.pct ? "border-accent bg-accent-soft font-semibold text-accent" : "border-paper-line bg-white"}`}>
+              <button key={x.pct} onClick={() => setTier(x.pct)} className={`rounded-lg border px-4 py-2 text-sm ${tier === x.pct ? "border-accent bg-accent-soft font-semibold text-accent" : "border-paper-line bg-white/[0.03] text-ink-soft hover:border-white/20"}`}>
                 {x.pct}%{x.isDefault ? " (default)" : ""}
               </button>
             ))}
@@ -179,7 +179,7 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
 
       <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
         <div className="card space-y-4 p-5">
-          <h2 className="font-semibold">3. Preview & sign</h2>
+          <h2 className="font-display text-lg font-bold">3. Preview & sign</h2>
           {!address ? (
             <div className="space-y-2 text-sm"><p>Connect a wallet to continue.</p><Connect /></div>
           ) : chainId !== appChain.id ? (

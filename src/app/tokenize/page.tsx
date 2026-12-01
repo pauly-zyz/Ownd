@@ -14,10 +14,10 @@ export default function TokenizeLookup() {
       : normalizeFomoHandle(v) ?? "";
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold">Tokenize a profile</h1>
-      <div className="inline-flex rounded-lg border border-paper-line bg-white p-1 text-sm">
+      <h1 className="font-display text-4xl font-extrabold tracking-tight">Tokenize a profile</h1>
+      <div className="seg">
         {(["pumpfun", "fomo"] as const).map((p) => (
-          <button key={p} onClick={() => { setPlatform(p); setV(""); }} className={`rounded-md px-3 py-1.5 ${platform === p ? "bg-ink text-white" : "text-ink-soft hover:text-ink"}`}>
+          <button key={p} onClick={() => { setPlatform(p); setV(""); }} className={`seg-btn ${platform === p ? "seg-btn-on" : ""}`}>
             {p === "pumpfun" ? "pump.fun" : "Fomo"}
           </button>
         ))}

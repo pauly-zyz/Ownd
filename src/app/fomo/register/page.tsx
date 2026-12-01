@@ -50,20 +50,20 @@ function RegisterForm() {
   return (
     <>
       <section className="card space-y-3 p-5 text-sm">
-        <h2 className="font-semibold">1. Connect your Fomo account&apos;s EVM wallet</h2>
+        <h2 className="font-display text-lg font-bold">1. Connect your Fomo account&apos;s EVM wallet</h2>
         <p className="text-ink-soft">Export the EVM private key of your Fomo wallet (Privy) and import it into MetaMask — see the <Link className="underline" href="/claim">claim guide</Link>. The connected address will be the fee recipient.</p>
         <Connect />
       </section>
       <section className="card space-y-3 p-5 text-sm">
-        <h2 className="font-semibold">2. Your Fomo handle</h2>
+        <h2 className="font-display text-lg font-bold">2. Your Fomo handle</h2>
         <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="@handle or https://fomo.family/@handle" />
         {input && !handle && <p className="text-xs text-bad">Handles use 2–32 letters, numbers, _ or .</p>}
         <button className="btn-primary" disabled={!handle || !address || busy} onClick={start}>Create registration message</button>
       </section>
       {ch && (
         <section className="card space-y-3 p-5 text-sm">
-          <h2 className="font-semibold">3. Sign</h2>
-          <pre className="whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{ch.message}</pre>
+          <h2 className="font-display text-lg font-bold">3. Sign</h2>
+          <pre className="whitespace-pre-wrap rounded-lg border border-white/5 bg-black/40 p-3 font-mono text-xs text-ink-soft">{ch.message}</pre>
           <p className={`text-xs ${ch.indexed ? "text-good" : "text-warn"}`}>{ch.indexed ? "This wallet matches the EVM wallet the independent index (fomoapi.io) lists for this handle." : "No independent wallet record was found for this handle; the link will be shown as self-attested."}</p>
           <p className="text-xs text-ink-mute">Free signature, no transaction. Valid for 15 minutes. A handle and a wallet can each be registered only once.</p>
           <button className="btn-primary" disabled={busy} onClick={sign}>{busy ? "Signing…" : "Sign & register"}</button>
@@ -78,7 +78,7 @@ export default function FomoRegister() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Register your Fomo profile</h1>
+        <h1 className="font-display text-4xl font-extrabold tracking-tight">Register your Fomo profile</h1>
         <p className="text-sm text-ink-soft">
           Fomo has no public API, so Ownd never routes fees to a Fomo address on its own. You — the account owner — sign a message with your Fomo
           account&apos;s EVM wallet; when an independent index (fomoapi.io) lists a wallet for your handle, it must be the same one. After that, anyone can
@@ -86,7 +86,7 @@ export default function FomoRegister() {
         </p>
         <p className="text-xs text-ink-mute">Registering is optional; you can also <Link className="underline" href="/opt-out">opt out</Link> instead.</p>
       </div>
-      <Suspense fallback={<div className="card h-40 animate-pulse" />}><RegisterForm /></Suspense>
+      <Suspense fallback={<div className="skeleton h-40" />}><RegisterForm /></Suspense>
     </div>
   );
 }

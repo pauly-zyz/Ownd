@@ -114,7 +114,7 @@ export async function resolveFomo(
       eoa = !code || code === "0x";
       detail = eoa ? "EOA (no bytecode)" : /^0xef0100[0-9a-fA-F]{40}$/.test(code!) ? "EOA with an EIP-7702 delegation — may reject HYPE transfers" : "contract";
     } catch (e) {
-      detail = `check failed: ${(e as Error).message}`;
+      detail = `check failed (${String((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).split("\n")[0].slice(0, 80)})`;
     }
     sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: eoa, detail, checkedAt: now });
     if (!eoa) reasons.push(`Address is not a plain EOA on Elysium: ${detail}.`);

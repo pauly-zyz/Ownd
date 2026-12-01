@@ -22,7 +22,7 @@ export function Connect() {
     );
   return (
     <button className="btn-ghost" onClick={() => disconnect()} title="Disconnect">
-      <span className="h-2 w-2 rounded-full bg-good" /> {short(address)}
+      <span className="h-2 w-2 rounded-full bg-good shadow-[0_0_10px_#4ade9a]" /> <span className="font-mono text-xs">{short(address)}</span>
     </button>
   );
 }

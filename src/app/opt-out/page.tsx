@@ -35,7 +35,7 @@ export default function OptOut() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Opt out</h1>
+        <h1 className="font-display text-4xl font-extrabold tracking-tight">Opt out</h1>
         <p className="text-sm text-ink-soft">
           Account owners can ask Ownd to hide their profile token and refuse new tokenization. Ownership is proven with a
           <b> signed message</b> (free, no transaction) from your account&apos;s EVM address. Note: a token that already exists on-chain
@@ -43,9 +43,9 @@ export default function OptOut() {
         </p>
       </div>
       <div className="card space-y-3 p-5">
-        <div className="inline-flex rounded-lg border border-paper-line bg-white p-1 text-sm">
+        <div className="seg">
           {(["pumpfun", "fomo"] as const).map((p) => (
-            <button key={p} onClick={() => { setPlatform(p); setInput(""); setCh(null); }} className={`rounded-md px-3 py-1.5 ${platform === p ? "bg-ink text-white" : "text-ink-soft hover:text-ink"}`}>
+            <button key={p} onClick={() => { setPlatform(p); setInput(""); setCh(null); }} className={`seg-btn ${platform === p ? "seg-btn-on" : ""}`}>
               {p === "pumpfun" ? "pump.fun" : "Fomo"}
             </button>
           ))}
@@ -57,7 +57,7 @@ export default function OptOut() {
       {ch && (
         <div className="card space-y-3 p-5 text-sm">
           <p>Profile <b>@{ch.username}</b> · EVM address <span className="mono">{ch.address}</span></p>
-          <pre className="whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{ch.message}</pre>
+          <pre className="whitespace-pre-wrap rounded-lg border border-white/5 bg-black/40 p-3 font-mono text-xs text-ink-soft">{ch.message}</pre>
           <p className="text-xs text-ink-mute">The message is valid for 15 minutes. No access to this wallet yet? See the Claim page guide to export it into MetaMask.</p>
           {!address ? <Connect /> : <button className="btn-primary" disabled={busy} onClick={sign}>Sign & submit</button>}
         </div>

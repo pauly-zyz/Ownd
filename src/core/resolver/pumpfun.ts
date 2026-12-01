@@ -139,7 +139,7 @@ export class PumpfunResolver {
         else if (/^0xef0100[0-9a-fA-F]{40}$/.test(code!)) detail = `EOA with an EIP-7702 delegation to 0x${code!.slice(8)} — may reject HYPE transfers`;
         else detail = `contract (${(code!.length - 2) / 2} bytes)`;
       } catch (e) {
-        detail = `check failed: ${(e as Error).message}`;
+        detail = `check failed (${String((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).split("\n")[0].slice(0, 80)})`;
       }
       sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: eoa, detail, checkedAt: t() });
       if (!eoa) reasons.push(`Address is not a plain EOA on Elysium: ${detail}.`);

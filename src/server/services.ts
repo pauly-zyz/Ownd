@@ -412,3 +412,12 @@ export async function claimableFor(address: string) {
   }
   return { address: a, hook: addrs.hook, tokens: out };
 }
+
+// -------- stats (home hero) --------
+export async function stats() {
+  const tokens = await repo.listOwndTokens();
+  let claimed = 0n;
+  for (const t of tokens) if (t.pool_id) claimed += await repo.totalClaimed(t.pool_id as Hex);
+  const fomo = (await repo.listFomoRegistrations()).length;
+  return { tokens: tokens.length, fomoRegistered: fomo, feesClaimedWei: claimed.toString(), network: network().name };
+}

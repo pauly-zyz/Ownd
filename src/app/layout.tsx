@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { Connect } from "@/components/Connect";
+import { Logo } from "@/components/Logo";
+import { Nav } from "@/components/Nav";
 
 export const metadata: Metadata = {
-  title: "Ownd",
-  description: "Community profile tokens on Montra (Elysium). Creator fees flow to the account owner. Unofficial.",
+  title: "Ownd — tokenize the traders you believe in",
+  description: "Community profile tokens on Montra (Elysium). Creator fees flow to the account owner, never to the launcher. Unofficial.",
 };
 
 const net = process.env.NEXT_PUBLIC_NETWORK || process.env.NEXT_PUBLIC_DEFAULT_NETWORK || "fork";
@@ -17,30 +22,41 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <Providers>
           {net !== "mainnet" && (
-            <div className="bg-warn-soft px-4 py-1.5 text-center text-xs font-medium text-warn">
-              {net === "fork" ? "LOCAL FORK mode (not a real network)" : "TESTNET mode"} — no real funds are used.
+            <div className="relative z-10 border-b border-warn/15 bg-warn/[0.06] px-4 py-1.5 text-center text-[12px] font-medium text-warn">
+              <span className="mr-2 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-warn" />
+              {net === "fork" ? "Local fork mode — not a real network" : "Testnet mode"} · no real funds are used
             </div>
           )}
-          <header className="border-b border-paper-line bg-white/80 backdrop-blur">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-              <Link href="/" className="text-lg font-bold tracking-tight">ownd</Link>
-              <nav className="flex flex-wrap gap-4 text-sm text-ink-soft">
-                <Link href="/" className="hover:text-ink">Explore</Link>
-                <Link href="/tokens" className="hover:text-ink">Tokens</Link>
-                <Link href="/claim" className="hover:text-ink">Claim your fees</Link>
-                <Link href="/fomo/register" className="hover:text-ink">Register Fomo</Link>
-                <Link href="/opt-out" className="hover:text-ink">Opt out</Link>
-              </nav>
-              <div className="ml-auto"><Connect /></div>
+          <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-paper/70 backdrop-blur-xl">
+            <div className="relative mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
+              <Link href="/" aria-label="Ownd home"><Logo /></Link>
+              <div className="flex-1 md:flex md:justify-center"><Nav /></div>
+              <Connect />
             </div>
           </header>
-          <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
-          <footer className="border-t border-paper-line">
-            <div className="mx-auto max-w-6xl px-4 py-6 text-xs leading-relaxed text-ink-mute">
-              Ownd is an independent community project built on Montra (Elysium). Ownd is <b>not affiliated</b> with pump.fun, Fomo, Montra,
-              or the account owners whose profiles are tokenized. Every token is labelled &quot;Unofficial — community-made&quot;. Each token&apos;s creator fees
-              are routed to that account&apos;s own EVM address, not to the token&apos;s creator. Account owners can <Link className="underline" href="/opt-out">opt out</Link>.
-              Not financial advice.
+          <main className="mx-auto max-w-6xl px-4 py-10">{children}</main>
+          <footer className="border-t border-white/[0.06]">
+            <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm md:grid-cols-[1.4fr_1fr_1fr]">
+              <div className="space-y-3">
+                <Logo />
+                <p className="max-w-sm text-xs leading-relaxed text-ink-mute">
+                  Ownd is an independent community project built on Montra (Elysium). It is <b className="text-ink-soft">not affiliated</b> with pump.fun,
+                  Fomo, Montra, or the account owners whose profiles are tokenized. Every token is labelled &quot;Unofficial — community-made&quot;.
+                  Creator fees are routed to the account&apos;s own EVM address, never to the launcher. Not financial advice.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <div className="label">Product</div>
+                <Link href="/" className="block text-ink-soft hover:text-ink">Explore</Link>
+                <Link href="/tokens" className="block text-ink-soft hover:text-ink">Tokens</Link>
+                <Link href="/tokenize" className="block text-ink-soft hover:text-ink">Tokenize a profile</Link>
+              </div>
+              <div className="space-y-2">
+                <div className="label">Account owners</div>
+                <Link href="/claim" className="block text-ink-soft hover:text-ink">Claim your fees</Link>
+                <Link href="/fomo/register" className="block text-ink-soft hover:text-ink">Register a Fomo profile</Link>
+                <Link href="/opt-out" className="block text-ink-soft hover:text-ink">Opt out</Link>
+              </div>
             </div>
           </footer>
         </Providers>

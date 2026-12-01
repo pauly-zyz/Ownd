@@ -12,7 +12,7 @@ export default function Tokens() {
   useEffect(() => { api<T[]>("/api/tokens").then(setRows).catch((e) => setErr(e.message)); }, []);
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Profile tokens on Ownd</h1>
+      <h1 className="font-display text-4xl font-extrabold tracking-tight">Profile tokens on Ownd</h1>
       {err && <div className="card bg-bad-soft p-4 text-sm text-bad">{err}</div>}
       {rows && rows.length === 0 && <div className="card p-6 text-sm text-ink-mute">No tokens yet. <Link className="underline" href="/">Tokenize the first profile →</Link></div>}
       <div className="grid gap-3 sm:grid-cols-2">

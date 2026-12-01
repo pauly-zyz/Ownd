@@ -27,14 +27,15 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
   const load = useCallback(() => api<Details>(`/api/token/${tokenAddr}`).then(setD).catch((e) => setErr(e.message)), [tokenAddr]);
   useEffect(() => { load(); }, [load]);
 
-  if (err) return <div className="card border-bad/40 bg-bad-soft p-4 text-sm text-bad">{err}</div>;
-  if (!d) return <div className="card h-64 animate-pulse" />;
+  if (err) return <div className="rounded-2xl border border-bad/30 bg-bad-soft p-4 text-sm text-bad">{err}</div>;
+  if (!d) return <div className="skeleton h-64" />;
   return (
     <div className="space-y-6">
-      <div className="card flex flex-wrap items-center gap-4 p-5">
-        <Avatar src={d.avatarUrl} alt={d.username} size={56} />
+      <div className="card relative flex flex-wrap items-center gap-5 overflow-hidden bg-gradient-to-br from-accent/10 via-paper-card to-accent-hot/10 p-6">
+        <div className="pointer-events-none absolute -right-10 -top-20 h-56 w-56 rounded-full bg-accent-hot/20 blur-3xl" />
+        <Avatar src={d.avatarUrl} alt={d.username} size={64} ring />
         <div>
-          <div className="text-2xl font-bold">{d.name} <span className="text-ink-mute">${d.symbol}</span></div>
+          <div className="font-display text-3xl font-extrabold tracking-tight">{d.name} <span className="text-ink-mute">${d.symbol}</span></div>
           <div className="text-sm text-ink-soft">Community token for @{d.username} ({d.platform === "pumpfun" ? "pump.fun" : "Fomo, owner-registered handle"}) · {d.tierPct}% fee tier</div>
         </div>
         <div className="ml-auto flex flex-col items-end gap-1"><Unofficial />{d.status === "mismatch" && <Pill tone="bad">WARNING: fee route mismatch</Pill>}</div>
@@ -44,13 +45,13 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <div className="space-y-6">
           <div className="card p-5">
             <div className="flex items-baseline justify-between">
-              <div><div className="label">Price</div><div className="text-2xl font-semibold tabular-nums">{price(d.priceHype)} <span className="text-sm text-ink-mute">HYPE / token</span></div></div>
+              <div><div className="label">Price</div><div className="font-display text-4xl font-extrabold tabular-nums tracking-tight">{price(d.priceHype)} <span className="text-sm text-ink-mute">HYPE / token</span></div></div>
               <button className="btn-ghost" onClick={load}>Reload</button>
             </div>
             <div className="mt-4"><PriceChart points={d.chart} /></div>
           </div>
           <div className="card grid gap-4 p-5 sm:grid-cols-3">
-            <Stat k="Total fees to owner" v={`${hype(d.fees.total)} HYPE`} />
+            <Stat k="Total fees to owner" v={`${hype(d.fees.total)} HYPE`} hot />
             <Stat k="Claimed" v={`${hype(d.fees.claimed)} HYPE`} />
             <Stat k="Claimable now" v={d.fees.claimableOk ? `${hype(d.fees.claimable)} HYPE` : "—"} />
           </div>
@@ -68,7 +69,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
   );
 }
 
-function Stat({ k, v }: { k: string; v: string }) { return <div><div className="label">{k}</div><div className="text-lg font-semibold tabular-nums">{v}</div></div>; }
+function Stat({ k, v, hot }: { k: string; v: string; hot?: boolean }) { return <div><div className="label">{k}</div><div className={`font-display text-2xl font-extrabold tabular-nums tracking-tight ${hot ? "gradient-text" : ""}`}>{v}</div></div>; }
 function Info({ k, children }: { k: string; children: React.ReactNode }) { return <div><div className="text-xs text-ink-mute">{k}</div><div>{children}</div></div>; }
 
 function TradeBox({ d, onDone }: { d: Details; onDone: () => void }) {
@@ -122,8 +123,8 @@ function TradeBox({ d, onDone }: { d: Details; onDone: () => void }) {
 
   return (
     <div className="card space-y-4 self-start p-5 lg:sticky lg:top-6">
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-paper p-1 text-sm">
-        {(["buy", "sell"] as const).map((s) => <button key={s} onClick={() => { setSide(s); setAmt(""); }} className={`rounded-md py-1.5 ${side === s ? "bg-white font-semibold shadow-sm" : "text-ink-mute"}`}>{s === "buy" ? "Buy" : "Sell"}</button>)}
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-paper-line bg-black/30 p-1 text-sm">
+        {(["buy", "sell"] as const).map((s) => <button key={s} onClick={() => { setSide(s); setAmt(""); }} className={`rounded-md py-1.5 ${side === s ? "bg-white/10 font-semibold text-ink" : "text-ink-mute"}`}>{s === "buy" ? "Buy" : "Sell"}</button>)}
       </div>
       <div>
         <label className="label">{side === "buy" ? "Pay (HYPE)" : `Sell (${d.symbol})`}</label>

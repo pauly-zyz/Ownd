@@ -11,13 +11,14 @@ export function PriceChart({ points }: { points: { t: number; price: number }[] 
       if (disposed || !ref.current) return;
       const chart = createChart(ref.current, {
         height: 260,
-        layout: { background: { type: ColorType.Solid, color: "#ffffff" }, textColor: "#6b6b7b" },
-        grid: { vertLines: { color: "#f1f0ea" }, horzLines: { color: "#f1f0ea" } },
-        rightPriceScale: { borderColor: "#e6e4dc" },
-        timeScale: { borderColor: "#e6e4dc", timeVisible: true },
+        layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#7e7c8f", fontFamily: "'Inter Variable', system-ui" },
+        grid: { vertLines: { color: "rgba(255,255,255,0.04)" }, horzLines: { color: "rgba(255,255,255,0.04)" } },
+        rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
+        timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true },
+        crosshair: { vertLine: { color: "rgba(255,138,61,0.4)" }, horzLine: { color: "rgba(255,138,61,0.4)" } },
         autoSize: true,
       });
-      const s = chart.addLineSeries({ color: "#4f46e5", lineWidth: 2, priceFormat: { type: "price", precision: 10, minMove: 1e-10 } });
+      const s = chart.addAreaSeries({ lineColor: "#ff8a3d", topColor: "rgba(255,79,139,0.35)", bottomColor: "rgba(255,79,139,0)", lineWidth: 2, priceFormat: { type: "price", precision: 10, minMove: 1e-10 } });
       // dedupe by time (lightweight-charts requires strictly increasing time)
       const m = new Map<number, number>();
       for (const p of points) m.set(Math.floor(p.t), p.price);
@@ -27,6 +28,6 @@ export function PriceChart({ points }: { points: { t: number; price: number }[] 
     });
     return () => { disposed = true; cleanup(); };
   }, [points]);
-  if (points.length < 2) return <div className="flex h-[260px] items-center justify-center text-sm text-ink-mute">Not enough swap data for a chart yet.</div>;
+  if (points.length < 2) return <div className="flex h-[260px] items-center justify-center text-sm text-ink-mute"><span className="flex flex-col items-center gap-2"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 3v18h18M7 15l4-4 3 3 5-6" /></svg>Not enough swap data for a chart yet.</span></div>;
   return <div ref={ref} className="h-[260px] w-full" />;
 }

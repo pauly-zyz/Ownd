@@ -43,14 +43,14 @@ export default function ClaimGuide() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Claim your fees</h1>
+        <h1 className="font-display text-4xl font-extrabold tracking-tight">Claim your fees</h1>
         <p className="text-sm text-ink-soft">
           If your pump.fun or Fomo profile was tokenized on Ownd, creator fees from every trade accumulate in Montra&apos;s contract for
           <b> your account&apos;s EVM wallet address</b> (your self-custodial Privy wallet). Only that address can claim them. Ownd never holds your fees.
         </p>
       </div>
 
-      <div className="card border-bad/30 bg-bad-soft p-4 text-sm text-bad">
+      <div className="rounded-2xl border border-bad/30 bg-bad-soft p-4 text-sm text-bad">
         <b>Security:</b> a private key gives full control over your funds. Never share it with anyone, including Ownd. Ownd will <b>never</b> ask for
         your private key or seed phrase. Only export it inside the official pump.fun / Fomo app, and beware of fake sites and &quot;tools&quot;.
       </div>
@@ -112,7 +112,7 @@ export default function ClaimGuide() {
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <section className="card space-y-3 p-5 text-sm">
-      <h2 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-xs text-white">{n}</span>{title}</h2>
+      <h2 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-hot text-xs font-bold text-white">{n}</span>{title}</h2>
       {children}
     </section>
   );
