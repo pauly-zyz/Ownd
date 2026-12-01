@@ -199,7 +199,7 @@ export async function catchUpIndexer(budgetMs: number) {
   const status = await indexerStatus();
   if (status.synced || !montraAvailability().available) return status;
   // Only catch up automatically when the gap is small enough to finish in-request.
-  if (status.lag !== null && status.lag > Number(process.env.ONDEMAND_CATCHUP_MAX_BLOCKS ?? "300000")) return status;
+  if (status.lag !== null && status.lag > Number(process.env.ONDEMAND_CATCHUP_MAX_BLOCKS ?? "1000000000")) return status;
   const { Indexer } = await import("../indexer/indexer");
   const n = network();
   const idx = new Indexer({
