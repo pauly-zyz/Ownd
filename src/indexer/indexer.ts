@@ -82,6 +82,38 @@ export class Indexer {
     return n;
   }
 
+  /**
+   * Scan an explicit block range without touching the sequential cursor (parallel backfills).
+   * Returns the first block NOT yet processed (to + 1 when complete).
+   */
+  async scanRange(fromBlock: bigint, toBlock: bigint): Promise<{ next: bigint; launches: number }> {
+    let from = fromBlock;
+    let launches = 0;
+    while (from <= toBlock && !this.timeUp()) {
+      const to = from + this.o.chunk - 1n > toBlock ? toBlock : from + this.o.chunk - 1n;
+      const logs = await this.getLogs(this.o.addresses.factory, LAUNCH_EVENT_TOPIC, from, to);
+      const events = logs.map((l) => decodeLaunchEvent(l)).filter((e): e is NonNullable<typeof e> => !!e);
+      const items: Array<{ e: (typeof events)[number]; meta?: { name?: string; symbol?: string; image?: string; description?: string } }> = [];
+      for (let i = 0; i < events.length; i += 40) {
+        const slice = events.slice(i, i + 40);
+        const metas = this.o.decodeMetadata ? await Promise.all(slice.map((e) => this.metadataFor(e.txHash))) : slice.map(() => undefined);
+        slice.forEach((e, j) => items.push({ e, meta: metas[j] }));
+      }
+      await repo.upsertOnchainLaunches(items);
+      launches += items.length;
+      from = to + 1n;
+    }
+    return { next: from, launches };
+  }
+
+  /** Advance the sequential cursor (only forward). Used after a parallel backfill completes. */
+  async advanceCursor(block: bigint): Promise<string> {
+    const k = this.key("launches:last");
+    const cur = BigInt((await repo.getState(k)) ?? "0");
+    if (block > cur) await repo.setState(k, block.toString());
+    return (block > cur ? block : cur).toString();
+  }
+
   private async metadataFor(txHash: Hex) {
     let tx;
     for (let attempt = 0; attempt < 4 && !tx; attempt++) {

@@ -27,6 +27,19 @@ export async function GET(req: Request) {
     deadline: Date.now() + budget,
     log: () => {},
   });
+  const u = new URL(req.url);
+  // Parallel backfill helpers: ?from=&to= scans a range without moving the cursor; ?advance= moves it forward.
+  if (u.searchParams.get("advance")) {
+    return NextResponse.json({ launchesLast: await idx.advanceCursor(BigInt(u.searchParams.get("advance")!)), status: await indexerStatus() });
+  }
+  if (u.searchParams.get("from") && u.searchParams.get("to")) {
+    try {
+      const r = await idx.scanRange(BigInt(u.searchParams.get("from")!), BigInt(u.searchParams.get("to")!));
+      return NextResponse.json({ ok: true, next: r.next.toString(), launches: r.launches });
+    } catch (e) {
+      return NextResponse.json({ ok: false, error: (e as Error).message.slice(0, 200) });
+    }
+  }
   const t0 = Date.now();
   let error: string | null = null;
   try {
