@@ -1,5 +1,6 @@
 import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
 import type { ChainProbe, ResolvedProfile, VerificationSource } from "./types";
+import type { FomoIndexProfile } from "./fomoapi";
 
 /**
  * Fomo resolver — owner registration.
@@ -59,29 +60,52 @@ export interface FomoRegistration {
   createdAt: string;
 }
 
-/** Resolve a Fomo profile from its owner registration (+ fresh EOA check on Elysium). */
-export async function resolveFomo(handleInput: string, reg: FomoRegistration | null, chain?: ChainProbe): Promise<ResolvedProfile> {
+/**
+ * Does the independent index contradict the registration? `null` index = no data (self-attested only).
+ */
+export function indexMatches(reg: { address: Address }, index: FomoIndexProfile | null): "match" | "mismatch" | "unknown" {
+  if (!index?.evm) return "unknown";
+  return index.evm.toLowerCase() === reg.address.toLowerCase() ? "match" : "mismatch";
+}
+
+/**
+ * Resolve a Fomo profile: owner registration (required to tokenize) + optional independent index
+ * (fomoapi.io) for display and cross-check + fresh EOA check on Elysium.
+ */
+export async function resolveFomo(
+  handleInput: string,
+  reg: FomoRegistration | null,
+  chain?: ChainProbe,
+  index: FomoIndexProfile | null = null,
+): Promise<ResolvedProfile> {
   const handle = normalizeFomoHandle(handleInput) ?? handleInput;
   const now = new Date().toISOString();
   const base = {
     platform: "fomo" as const,
     profileId: handle,
     username: handle,
-    avatarUrl: null,
-    followers: null,
+    avatarUrl: index?.avatarUrl ?? null,
+    followers: index?.followers ?? null,
     xUsername: null,
     primaryWallet: handle,
     profileUrl: fomoProfileUrl(handle),
   };
   const sources: VerificationSource[] = [];
   const reasons: string[] = [];
-  if (!reg) {
-    sources.push({ kind: "fomo_owner_signature", label: "Owner signature binding @handle to an EVM address", ok: false, detail: "not registered", checkedAt: now });
-    reasons.push("This Fomo profile is not registered yet. Its owner must register it (sign with the Fomo account's EVM wallet) before it can be tokenized.");
-    return { ...base, reportedEvmAddress: null, level: "unverified", evmAddress: null, sources, reasons };
+  if (index?.evm) {
+    sources.push({ kind: "fomoapi_index", label: "Independent index (fomoapi.io) wallet for @handle", ok: !reg || indexMatches(reg, index) === "match", detail: index.evm, checkedAt: now });
   }
-  sources.push({ kind: "fomo_owner_signature", label: "Owner signature binding @handle to this address", ok: true, detail: `signed ${reg.createdAt.slice(0, 10)}`, checkedAt: now });
-  sources.push({ kind: "fomo_handle_link", label: "Handle link is self-attested (Fomo offers no public API to cross-check)", ok: true, detail: "shown to buyers", checkedAt: now });
+  if (!reg) {
+    sources.push({ kind: "fomo_owner_signature", label: "Owner signature from the Fomo account's EVM wallet", ok: false, detail: "not registered yet", checkedAt: now });
+    reasons.push("The owner has not registered this Fomo profile yet. Fees are only routed after the owner signs with the Fomo account's EVM wallet.");
+    return { ...base, reportedEvmAddress: index?.evm ?? null, level: "unverified", evmAddress: null, sources, reasons };
+  }
+  sources.push({ kind: "fomo_owner_signature", label: "Owner signature from this address binding @handle", ok: true, detail: `signed ${reg.createdAt.slice(0, 10)}`, checkedAt: now });
+  const m = indexMatches(reg, index);
+  if (m === "mismatch") reasons.push(`The registered address differs from the wallet the independent index lists for @${handle} (${index!.evm}).`);
+  if (m === "unknown") {
+    sources.push({ kind: "fomo_handle_link", label: "Handle link is self-attested (no independent wallet record found)", ok: true, detail: "shown to buyers", checkedAt: now });
+  }
   if (chain) {
     let eoa = false;
     let detail = "";

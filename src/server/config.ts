@@ -2,6 +2,7 @@ import { createPublicClient, http, type PublicClient } from "viem";
 import { resolveNetwork, type NetworkConfig } from "../core/chains";
 import { resolveMontraAddresses, type MontraAddresses } from "../core/montra/registry";
 import { PumpfunResolver } from "../core/resolver/pumpfun";
+import { FomoApiClient } from "../core/resolver/fomoapi";
 
 export function network(): NetworkConfig {
   return resolveNetwork(process.env.NEXT_PUBLIC_NETWORK || process.env.NEXT_PUBLIC_DEFAULT_NETWORK, {
@@ -57,4 +58,11 @@ export function pumpfun(): PumpfunResolver {
     userAgent: process.env.HTTP_USER_AGENT || "ownd-resolver/0.1",
     chain: { getCode: (address) => client.getCode({ address }) },
   });
+}
+
+/** fomoapi.io client (display + cross-check only). null when FOMOAPI_KEY is not configured. */
+export function fomoApi(): FomoApiClient | null {
+  const key = process.env.FOMOAPI_KEY;
+  if (!key) return null;
+  return new FomoApiClient({ apiKey: key, base: process.env.FOMOAPI_BASE, userAgent: process.env.HTTP_USER_AGENT || "ownd/0.1" });
 }

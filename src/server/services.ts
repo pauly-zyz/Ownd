@@ -5,10 +5,11 @@ import { assertCalldataRoutesTo, buildLaunchParams, encodeLaunchCalldata, Launch
 import { decodeLaunchEvent } from "../core/montra/events";
 import { readClaimable } from "../core/montra/claim";
 import { hypePerToken, montraPoolKey, readSlot0 } from "../core/montra/pool";
-import { buildFomoRegistrationMessage, FOMO_TOKENIZATION_ENABLED, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "../core/resolver/fomo";
+import { buildFomoRegistrationMessage, FOMO_TOKENIZATION_ENABLED, indexMatches, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "../core/resolver/fomo";
 import type { Platform, ProfileSummary, ResolvedProfile } from "../core/resolver/types";
 import * as repo from "../db/repo";
-import { montra, montraAvailability, network, publicClient, pumpfun } from "./config";
+import { fomoApi, montra, montraAvailability, network, publicClient, pumpfun } from "./config";
+import type { FomoIndexProfile } from "../core/resolver/fomoapi";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -27,7 +28,8 @@ export async function resolveProfile(platform: Platform, id: string): Promise<Re
     if (!handle) throw new HttpError(400, "Enter a valid Fomo handle (letters, numbers, _ or .).");
     const reg = await repo.fomoRegistration(handle);
     const client = publicClient();
-    return resolveFomo(handle, reg ? { handle: reg.handle, address: getAddress(reg.address), signature: reg.signature as Hex, createdAt: reg.created_at } : null, { getCode: (address) => client.getCode({ address }) });
+    const index = await fomoIndex(handle);
+    return resolveFomo(handle, reg ? { handle: reg.handle, address: getAddress(reg.address), signature: reg.signature as Hex, createdAt: reg.created_at } : null, { getCode: (address) => client.getCode({ address }) }, index);
   }
   const clean = id.trim();
   if (!/^[A-Za-z0-9]{20,64}$/.test(clean) && !/^0x[0-9a-fA-F]{40}$/.test(clean)) {
@@ -72,24 +74,68 @@ export async function exploreProfiles(platform: Platform, offset = 0, limit = 48
   return { platform, profiles };
 }
 
+// -------- Fomo index (fomoapi.io) with caching to save credits --------
+let fomoBoard: { at: number; data: FomoIndexProfile[] } | null = null;
+const FOMO_BOARD_TTL = 3 * 60 * 60_000;
+const FOMO_USER_TTL = 24 * 60 * 60_000;
+
+async function fomoLeaderboard(): Promise<FomoIndexProfile[] | null> {
+  const api = fomoApi();
+  if (!api) return null;
+  if (fomoBoard && Date.now() - fomoBoard.at < FOMO_BOARD_TTL) return fomoBoard.data;
+  try {
+    const data = await api.leaderboard("7d", 60);
+    fomoBoard = { at: Date.now(), data };
+    await repo.cacheFomoIndex(data).catch(() => undefined);
+    return data;
+  } catch {
+    return fomoBoard?.data ?? null;
+  }
+}
+
+/** Index record for a handle: leaderboard cache -> DB cache (24h) -> one paid lookup. */
+async function fomoIndex(handle: string): Promise<FomoIndexProfile | null> {
+  const fromBoard = fomoBoard?.data.find((p) => p.handle === handle);
+  if (fromBoard) return fromBoard;
+  const cached = await repo.cachedFomoIndex(handle, FOMO_USER_TTL);
+  if (cached !== undefined) return cached;
+  const api = fomoApi();
+  if (!api) return null;
+  try {
+    const p = await api.user(handle);
+    await repo.cacheFomoIndex(p ? [p] : [], p ? undefined : handle).catch(() => undefined);
+    return p;
+  } catch {
+    return null;
+  }
+}
+
 async function exploreFomo() {
-  const regs = await repo.listFomoRegistrations();
-  const opted = await repo.optedOutSet();
+  const [board, regs, opted] = await Promise.all([fomoLeaderboard(), repo.listFomoRegistrations(), repo.optedOutSet()]);
+  const regMap = new Map(regs.map((r) => [r.handle, r]));
+  const rows: Array<FomoIndexProfile | { handle: string; registeredOnly: true }> = [...(board ?? [])];
+  for (const r of regs) if (!rows.some((x) => x.handle === r.handle)) rows.push({ handle: r.handle, registeredOnly: true });
   const profiles = [];
-  for (const r of regs) {
-    if (opted.has(`fomo:${r.handle}`)) continue;
-    const own = await repo.liveLaunchForProfile("fomo", r.handle);
-    const onchain = await repo.onchainByRecipient(r.address as Address);
+  for (const x of rows) {
+    if (opted.has(`fomo:${x.handle}`)) continue;
+    const idx = "registeredOnly" in x ? null : x;
+    const reg = regMap.get(x.handle) ?? null;
+    const evm = reg ? getAddress(reg.address) : idx?.evm ?? null;
+    const own = await repo.liveLaunchForProfile("fomo", x.handle);
+    const onchain = evm ? await repo.onchainByRecipient(evm) : [];
     profiles.push({
-      platform: "fomo" as const, profileId: r.handle, username: r.handle, avatarUrl: null, followers: null, xUsername: null,
-      primaryWallet: r.handle, reportedEvmAddress: getAddress(r.address), profileUrl: `https://fomo.family/@${r.handle}`,
-      status: own ? "tokenized" : onchain.length ? "onchain" : "available", token: own?.token ?? onchain[0]?.token ?? null, hasEvm: true,
+      platform: "fomo" as const, profileId: x.handle, username: x.handle, avatarUrl: idx?.avatarUrl ?? null, followers: idx?.followers ?? null,
+      xUsername: null, primaryWallet: x.handle, reportedEvmAddress: evm, profileUrl: `https://fomo.family/@${x.handle}`,
+      pnlUsd: idx?.pnlUsd ?? null, registered: !!reg, indexMismatch: reg && idx ? indexMatches({ address: getAddress(reg.address) }, idx) === "mismatch" : false,
+      status: own ? "tokenized" : onchain.length ? "onchain" : "available", token: own?.token ?? onchain[0]?.token ?? null, hasEvm: !!evm,
     });
   }
   return {
     platform: "fomo" as const,
     profiles,
-    note: "Fomo has no public API, so Fomo profiles appear here once their owner registers them by signing with the Fomo account's EVM wallet. The handle link is self-attested.",
+    note: board
+      ? "Fomo profiles and 7-day PnL come from fomoapi.io, an independent index (Fomo has no public API). A Fomo profile becomes tokenizable once its owner registers by signing with the indexed EVM wallet."
+      : "Fomo has no public API and the fomoapi.io index is not configured (FOMOAPI_KEY), so only owner-registered Fomo profiles are listed.",
   };
 }
 
@@ -103,8 +149,12 @@ export async function fomoRegistrationChallenge(handleInput: string, addressInpu
   if (existing) throw new HttpError(409, `@${handle} is already registered to ${getAddress(existing.address)}.`, "ALREADY_REGISTERED");
   const byAddr = await repo.fomoRegistrationByAddress(address);
   if (byAddr) throw new HttpError(409, `This wallet is already registered for @${byAddr.handle}.`, "ADDRESS_TAKEN");
+  const index = await fomoIndex(handle);
+  if (index?.evm && index.evm.toLowerCase() !== address.toLowerCase()) {
+    throw new HttpError(422, `The independent index lists a different EVM wallet for @${handle} (${index.evm}). Connect your Fomo account's EVM wallet.`, "WALLET_MISMATCH");
+  }
   const issuedAt = new Date().toISOString();
-  return { handle, address, issuedAt, message: buildFomoRegistrationMessage({ handle, address, issuedAt }) };
+  return { handle, address, issuedAt, indexed: !!index?.evm, message: buildFomoRegistrationMessage({ handle, address, issuedAt }) };
 }
 
 const FOMO_REG_ERRORS = {
@@ -119,6 +169,11 @@ export async function submitFomoRegistration(body: { handle: unknown; address: u
   if (typeof body.handle !== "string" || typeof body.address !== "string" || typeof body.message !== "string" || typeof body.signature !== "string") throw new HttpError(400, "Invalid input");
   const v = await verifyFomoRegistration({ handle: body.handle, address: body.address, message: body.message, signature: body.signature as Hex });
   if (!v.ok) throw new HttpError(FOMO_REG_ERRORS[v.error][0], FOMO_REG_ERRORS[v.error][1], v.error);
+  // Independent cross-check: the indexed wallet for this handle (when known) must be the signer.
+  const index = await fomoIndex(v.handle);
+  if (index?.evm && index.evm.toLowerCase() !== v.address.toLowerCase()) {
+    throw new HttpError(422, `The independent index lists a different EVM wallet for @${v.handle} (${index.evm}). Sign with your Fomo account's EVM wallet.`, "WALLET_MISMATCH");
+  }
   // Fees must be claimable: require a plain EOA on the active chain.
   const code = await publicClient().getCode({ address: v.address }).catch(() => "error");
   if (code && code !== "0x") throw new HttpError(422, "This address is not a plain EOA on Elysium (contract or EIP-7702 delegation), so it may not be able to receive fees.", "NOT_EOA");

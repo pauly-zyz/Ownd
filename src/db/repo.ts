@@ -1,4 +1,5 @@
-import type { Address, Hex } from "viem";
+import { getAddress, type Address, type Hex } from "viem";
+import type { FomoIndexProfile as FomoIndexLike } from "../core/resolver/fomoapi";
 import { exec, q } from "./client";
 import type { LaunchEvent } from "../core/montra/events";
 import type { Platform, ProfileSummary, VerificationSource } from "../core/resolver/types";
@@ -228,4 +229,34 @@ export async function insertFomoRegistration(r: { handle: string; address: Addre
   const n = await exec(`INSERT OR IGNORE INTO fomo_registrations (handle, address, message, signature, created_at) VALUES (?,?,?,?,?)`,
     [lc(r.handle), lc(r.address), r.message, r.signature, new Date().toISOString()]);
   return n > 0;
+}
+
+// ---------- Fomo index cache (fomoapi.io) ----------
+export async function cacheFomoIndex(list: FomoIndexLike[], notFoundHandle?: string) {
+  const now = new Date().toISOString();
+  for (const p of list) {
+    await exec(
+      `INSERT INTO profiles (platform, profile_id, username, avatar_url, followers, x_username, primary_wallet, reported_evm, rank, updated_at)
+       VALUES ('fomo',?,?,?,?,NULL,?,?,?,?)
+       ON CONFLICT(platform, profile_id) DO UPDATE SET avatar_url=excluded.avatar_url, followers=excluded.followers, primary_wallet=excluded.primary_wallet,
+         reported_evm=excluded.reported_evm, rank=excluded.rank, updated_at=excluded.updated_at`,
+      [p.handle, p.handle, p.avatarUrl, p.followers, p.solana, p.evm ? lc(p.evm) : null, p.rank, now],
+    );
+  }
+  if (notFoundHandle) {
+    await exec(
+      `INSERT INTO profiles (platform, profile_id, username, updated_at) VALUES ('fomo',?,?,?)
+       ON CONFLICT(platform, profile_id) DO UPDATE SET reported_evm=NULL, updated_at=excluded.updated_at`,
+      [lc(notFoundHandle), lc(notFoundHandle), now],
+    );
+  }
+}
+
+/** undefined = not cached (or stale); null = cached "unknown handle". */
+export async function cachedFomoIndex(handle: string, ttlMs: number): Promise<FomoIndexLike | null | undefined> {
+  const r = (await q<{ profile_id: string; avatar_url: string | null; followers: number | null; primary_wallet: string | null; reported_evm: string | null; rank: number | null; updated_at: string }>(
+    `SELECT * FROM profiles WHERE platform='fomo' AND profile_id=?`, [lc(handle)]))[0];
+  if (!r || Date.now() - Date.parse(r.updated_at) > ttlMs) return undefined;
+  if (!r.reported_evm) return null;
+  return { handle: r.profile_id, userId: null, displayName: null, avatarUrl: r.avatar_url, followers: r.followers, pnlUsd: null, rank: r.rank, evm: getAddress(r.reported_evm), solana: r.primary_wallet, walletVerified: true, evidence: "cache" };
 }

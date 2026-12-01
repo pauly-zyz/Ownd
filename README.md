@@ -6,7 +6,7 @@ Launchpad komunitas di atas **Montra** (Elysium, L2 ekosistem Hyperliquid, gas H
 
 ## Status
 - **Fase 1 (MVP): selesai.** Diuji di fork lokal mainnet Elysium. **Belum pernah menyentuh mainnet.**
-- Fomo: **registrasi oleh pemilik**. Fomo tidak punya API publik (backend wajib login, `robots.txt` melarang halaman profil), jadi pemilik akun mendaftarkan `@handle` dengan menandatangani pesan dari wallet EVM akun Fomo-nya di `/fomo/register`. Setelah terdaftar, siapa saja bisa men-tokenize profil itu, dan fee dirutekan ke wallet yang menandatangani. Tautan handle bersifat *self-attested* dan ditandai demikian di UI.
+- Fomo: tab Explore menampilkan **leaderboard top Fomo** (followers, PnL 7 hari, wallet) dari indeks independen **fomoapi.io** (`FOMOAPI_KEY`, di-cache 3 jam). Fomo sendiri tidak punya API publik. Tokenisasi profil Fomo tetap butuh **registrasi pemilik** di `/fomo/register`: pemilik menandatangani pesan dengan wallet EVM akun Fomo-nya, dan bila indeks punya data wallet untuk handle itu, **wallet penandatangan harus sama** (anti-peniruan). Fee dirutekan ke wallet penandatangan.
 - UI web berbahasa Inggris; label token: **"Unofficial — community-made"**.
 - Fase 2 (vault klaim, leaderboard, notifikasi, X): belum dikerjakan.
 

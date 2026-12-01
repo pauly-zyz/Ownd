@@ -16,6 +16,9 @@ interface Row {
   status: "tokenized" | "onchain" | "available";
   token: string | null;
   hasEvm: boolean;
+  pnlUsd?: number | null;
+  registered?: boolean;
+  indexMismatch?: boolean;
 }
 
 export default function Explore() {
@@ -81,7 +84,7 @@ export default function Explore() {
                 <Avatar src={r.avatarUrl} alt={r.username} />
                 <div className="min-w-0">
                   <div className="truncate font-semibold">@{r.username}</div>
-                  <div className="text-xs text-ink-mute">{r.platform === "fomo" ? "Owner-registered (self-attested handle)" : `${compact(r.followers)} followers`}{r.xUsername ? ` · X @${r.xUsername}` : ""}</div>
+                  <div className="text-xs text-ink-mute">{compact(r.followers)} followers{r.platform === "fomo" && r.pnlUsd != null ? ` · 7d PnL ${r.pnlUsd >= 0 ? "+" : "-"}$${compact(Math.abs(r.pnlUsd))}` : ""}{r.xUsername ? ` · X @${r.xUsername}` : ""}</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -89,11 +92,14 @@ export default function Explore() {
                 {r.status === "onchain" && <Pill tone="warn">Already has an on-chain token</Pill>}
                 {r.status === "available" && <Pill tone="mute">Not tokenized yet</Pill>}
                 {r.hasEvm ? <Pill tone="good">EVM {short(r.reportedEvmAddress)}</Pill> : <Pill tone="bad">No EVM address</Pill>}
+                {r.platform === "fomo" && (r.registered ? (r.indexMismatch ? <Pill tone="bad">Wallet mismatch</Pill> : <Pill tone="good">Owner registered</Pill>) : <Pill tone="warn">Owner not registered</Pill>)}
               </div>
               <div className="mt-auto">
                 {r.status === "tokenized" && r.token ? (
                   <Link href={`/token/${r.token}`} className="btn-ghost w-full">View token</Link>
-                ) : r.status === "available" && r.hasEvm ? (
+                ) : r.platform === "fomo" && !r.registered && r.status === "available" ? (
+                  <Link href={`/fomo/register?handle=${r.username}`} className="btn-ghost w-full">Is this you? Register to enable</Link>
+                ) : r.status === "available" && r.hasEvm && !r.indexMismatch ? (
                   <Link href={`/tokenize/${r.platform}/${r.primaryWallet}`} className="btn-primary w-full">Tokenize</Link>
                 ) : (
                   <button className="btn-ghost w-full" disabled>{r.hasEvm ? "Unavailable" : "Cannot be verified"}</button>

@@ -7,7 +7,7 @@ import { Connect } from "@/components/Connect";
 import { normalizeFomoHandle } from "@/core/resolver/fomo";
 import { api } from "@/lib/format";
 
-type Challenge = { handle: string; address: string; issuedAt: string; message: string };
+type Challenge = { handle: string; address: string; issuedAt: string; indexed: boolean; message: string };
 
 function RegisterForm() {
   const params = useSearchParams();
@@ -64,6 +64,7 @@ function RegisterForm() {
         <section className="card space-y-3 p-5 text-sm">
           <h2 className="font-semibold">3. Sign</h2>
           <pre className="whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{ch.message}</pre>
+          <p className={`text-xs ${ch.indexed ? "text-good" : "text-warn"}`}>{ch.indexed ? "This wallet matches the EVM wallet the independent index (fomoapi.io) lists for this handle." : "No independent wallet record was found for this handle; the link will be shown as self-attested."}</p>
           <p className="text-xs text-ink-mute">Free signature, no transaction. Valid for 15 minutes. A handle and a wallet can each be registered only once.</p>
           <button className="btn-primary" disabled={busy} onClick={sign}>{busy ? "Signing…" : "Sign & register"}</button>
         </section>
@@ -79,10 +80,11 @@ export default function FomoRegister() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Register your Fomo profile</h1>
         <p className="text-sm text-ink-soft">
-          Fomo has no public API that links a handle to a wallet, so Ownd never guesses Fomo addresses. Instead, you — the account owner — sign a
-          message with your Fomo account&apos;s EVM wallet. After that, anyone can tokenize your profile and <b>100% of the creator fee</b> is routed to that wallet.
+          Fomo has no public API, so Ownd never routes fees to a Fomo address on its own. You — the account owner — sign a message with your Fomo
+          account&apos;s EVM wallet; when an independent index (fomoapi.io) lists a wallet for your handle, it must be the same one. After that, anyone can
+          tokenize your profile and <b>100% of the creator fee</b> is routed to that wallet.
         </p>
-        <p className="text-xs text-ink-mute">Buyers see that the handle link is self-attested. Registering is optional; you can also <Link className="underline" href="/opt-out">opt out</Link> later.</p>
+        <p className="text-xs text-ink-mute">Registering is optional; you can also <Link className="underline" href="/opt-out">opt out</Link> instead.</p>
       </div>
       <Suspense fallback={<div className="card h-40 animate-pulse" />}><RegisterForm /></Suspense>
     </div>
