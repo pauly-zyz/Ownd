@@ -20,6 +20,8 @@ export interface IndexerOptions {
   decodeMetadata: boolean;
   /** Max chunks per scan per tick (serverless time budget). Unlimited when omitted. */
   maxChunks?: number;
+  /** Epoch ms after which no new chunk is started (serverless time budget). */
+  deadline?: number;
   log?: (msg: string) => void;
 }
 
@@ -50,22 +52,29 @@ export class Indexer {
     }
   }
 
+  private timeUp(): boolean {
+    return this.o.deadline !== undefined && Date.now() > this.o.deadline;
+  }
+
   async scanLaunches(head: bigint): Promise<number> {
     const k = this.key("launches:last");
     let from = BigInt((await repo.getState(k)) ?? (this.o.startBlock - 1n).toString()) + 1n;
     let n = 0;
     let chunks = 0;
-    while (from <= head && (this.o.maxChunks === undefined || chunks++ < this.o.maxChunks)) {
+    while (from <= head && (this.o.maxChunks === undefined || chunks++ < this.o.maxChunks) && !this.timeUp()) {
       const to = from + this.o.chunk - 1n > head ? head : from + this.o.chunk - 1n;
       const logs = await this.getLogs(this.o.addresses.factory, LAUNCH_EVENT_TOPIC, from, to);
-      for (const l of logs) {
-        const e = decodeLaunchEvent(l);
-        if (!e) continue;
-        let meta: { name?: string; symbol?: string; image?: string; description?: string } | undefined;
-        if (this.o.decodeMetadata) meta = await this.metadataFor(e.txHash);
-        await repo.upsertOnchainLaunch(e, meta);
-        n++;
+      const events = logs.map((l) => decodeLaunchEvent(l)).filter((e): e is NonNullable<typeof e> => !!e);
+      const items: Array<{ e: (typeof events)[number]; meta?: { name?: string; symbol?: string; image?: string; description?: string } }> = [];
+      // Fetch calldata metadata concurrently (the HTTP transport batches JSON-RPC calls).
+      const CONC = 40;
+      for (let i = 0; i < events.length; i += CONC) {
+        const slice = events.slice(i, i + CONC);
+        const metas = this.o.decodeMetadata ? await Promise.all(slice.map((e) => this.metadataFor(e.txHash))) : slice.map(() => undefined);
+        slice.forEach((e, j) => items.push({ e, meta: metas[j] }));
       }
+      await repo.upsertOnchainLaunches(items);
+      n += items.length;
       await repo.setState(k, to.toString());
       if (logs.length) this.log(`launches ${from}-${to}: +${logs.length}`);
       from = to + 1n;
@@ -74,13 +83,20 @@ export class Indexer {
   }
 
   private async metadataFor(txHash: Hex) {
+    let tx;
+    for (let attempt = 0; attempt < 4 && !tx; attempt++) {
+      try {
+        tx = await this.o.client.getTransaction({ hash: txHash });
+      } catch {
+        await new Promise((r) => setTimeout(r, 300 * 2 ** attempt)); // RPC hiccup / rate limit: back off and retry
+      }
+    }
+    if (!tx || !tx.to || getAddress(tx.to) !== getAddress(this.o.addresses.factory) || tx.input.slice(0, 10) !== LAUNCH_SELECTOR) return undefined;
     try {
-      const tx = await this.o.client.getTransaction({ hash: txHash });
-      if (!tx.to || getAddress(tx.to) !== getAddress(this.o.addresses.factory) || tx.input.slice(0, 10) !== LAUNCH_SELECTOR) return undefined;
       const p = decodeLaunchCalldata(tx.input);
       return { name: p.name.slice(0, 200), symbol: p.symbol.slice(0, 50), image: p.meta.image.slice(0, 500), description: p.meta.description.slice(0, 1000) };
     } catch {
-      return undefined; // launched via a wrapper contract or non-standard input
+      return undefined; // non-standard input
     }
   }
 
@@ -137,7 +153,7 @@ export class Indexer {
     }
     const tsCache = new Map<bigint, number>();
     let chunks = 0;
-    while (from <= head && (this.o.maxChunks === undefined || chunks++ < this.o.maxChunks)) {
+    while (from <= head && (this.o.maxChunks === undefined || chunks++ < this.o.maxChunks) && !this.timeUp()) {
       const to = from + this.o.chunk - 1n > head ? head : from + this.o.chunk - 1n;
       for (const l of await this.getLogs(this.o.addresses.hook, CLAIMED_TOPIC, from, to)) {
         const pool = l.topics[1]?.toLowerCase();

@@ -194,13 +194,39 @@ export async function indexerStatus() {
   return { synced: max === 0n || (lag !== null && lag <= max), lag: lag === null ? null : Number(lag), maxLag: Number(max) };
 }
 
+/** Bounded, on-demand index catch-up so tokenization works without a separate always-on worker. */
+export async function catchUpIndexer(budgetMs: number) {
+  const status = await indexerStatus();
+  if (status.synced || !montraAvailability().available) return status;
+  // Only catch up automatically when the gap is small enough to finish in-request.
+  if (status.lag !== null && status.lag > Number(process.env.ONDEMAND_CATCHUP_MAX_BLOCKS ?? "300000")) return status;
+  const { Indexer } = await import("../indexer/indexer");
+  const n = network();
+  const idx = new Indexer({
+    client: publicClient(),
+    addresses: await montra(),
+    network: n.name,
+    startBlock: BigInt(process.env.INDEXER_START_BLOCK ?? "588000"),
+    chunk: BigInt(process.env.INDEXER_CHUNK ?? "50000"),
+    decodeMetadata: process.env.INDEXER_DECODE_METADATA !== "false",
+    deadline: Date.now() + budgetMs,
+    log: () => {},
+  });
+  try {
+    await idx.tick();
+  } catch {
+    // keep the previous state; the guard below still applies
+  }
+  return indexerStatus();
+}
+
 export async function resolveForTokenize(platform: Platform, id: string) {
   const profile = await resolveProfile(platform, id);
   const duplicates = await repo.duplicateCheck({ platform, profileId: profile.profileId, evmAddress: profile.evmAddress ?? profile.reportedEvmAddress, username: profile.username, avatarUrl: profile.avatarUrl });
   const addrs = await montra();
   const n = network();
   const enabled = platform === "pumpfun" || FOMO_TOKENIZATION_ENABLED;
-  const indexer = await indexerStatus();
+  const indexer = await catchUpIndexer(8_000);
   const montraStatus = montraAvailability();
   return {
     profile,
@@ -220,7 +246,7 @@ export async function prepareLaunch(body: { platform: unknown; id: unknown; tier
   if (typeof body.id !== "string" || typeof body.recipient !== "string" || !isAddress(body.recipient, { strict: false })) throw new HttpError(400, "Invalid input");
   const ms = montraAvailability();
   if (!ms.available) throw new HttpError(503, ms.reason!, "MONTRA_UNAVAILABLE");
-  const idx = await indexerStatus();
+  const idx = await catchUpIndexer(25_000);
   if (!idx.synced) throw new HttpError(503, `The indexer is not in sync (${idx.lag ?? "?"} blocks behind). Tokenization is paused so on-chain duplicate detection stays accurate.`, "INDEXER_LAG");
   // Always re-resolve fresh; never trust client-provided addresses.
   const profile = await resolveProfile(platform, body.id);

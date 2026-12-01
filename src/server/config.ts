@@ -19,7 +19,7 @@ let pc: PublicClient | null = null;
 export function publicClient(): PublicClient {
   if (!pc) {
     const n = network();
-    pc = createPublicClient({ chain: n.chain, transport: http(n.rpcUrl, { batch: true, retryCount: 2 }) }) as PublicClient;
+    pc = createPublicClient({ chain: n.chain, transport: http(n.rpcUrl, { batch: { batchSize: 25, wait: 16 }, retryCount: 3 }) }) as PublicClient;
   }
   return pc;
 }

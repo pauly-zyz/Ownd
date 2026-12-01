@@ -5,7 +5,7 @@ Launchpad komunitas di atas **Montra** (Elysium, L2 ekosistem Hyperliquid, gas H
 > Setiap token berlabel **"Unofficial — community-made"**. Ownd tidak berafiliasi dengan pump.fun, Fomo, Montra, maupun pemilik akun.
 
 ## Status
-- **Fase 1 (MVP): selesai.** Diuji di fork lokal mainnet Elysium. **Belum pernah menyentuh mainnet.**
+- **Fase 1 (MVP): selesai**, diuji di fork lokal mainnet Elysium. **Produksi (Vercel) berjalan di mainnet Elysium** atas persetujuan eksplisit pemilik (2026-12-01): `NEXT_PUBLIC_NETWORK=mainnet`, `ALLOW_MAINNET=true`.
 - Fomo: tab Explore menampilkan **leaderboard top Fomo** (followers, PnL 7 hari, wallet) dari indeks independen **fomoapi.io** (`FOMOAPI_KEY`, di-cache 3 jam). Fomo sendiri tidak punya API publik. Tokenisasi profil Fomo tetap butuh **registrasi pemilik** di `/fomo/register`: pemilik menandatangani pesan dengan wallet EVM akun Fomo-nya, dan bila indeks punya data wallet untuk handle itu, **wallet penandatangan harus sama** (anti-peniruan). Fee dirutekan ke wallet penandatangan.
 - UI web berbahasa Inggris; label token: **"Unofficial — community-made"**.
 - Fase 2 (vault klaim, leaderboard, notifikasi, X): belum dikerjakan.
@@ -56,7 +56,7 @@ Push ke branch produksi otomatis memicu deploy. Perilaku di Vercel:
 - Tanpa `NEXT_PUBLIC_NETWORK`, jaringan default **testnet** (fork lokal tidak ada di Vercel). Mainnet tidak pernah jadi default dan tetap butuh `ALLOW_MAINNET=true` + `NEXT_PUBLIC_ALLOW_MAINNET=true`.
 - Di testnet, tokenisasi **nonaktif** sampai MockMontra di-deploy dan `MONTRA_FACTORY_OVERRIDE`/`MONTRA_HOOK_OVERRIDE` di-set. Explore, resolver, panduan klaim dan opt-out tetap berjalan.
 - Database: set `DATABASE_URL` ke libsql/Turso (`libsql://…`) + `DATABASE_AUTH_TOKEN`. Tanpa itu dipakai `/tmp` (sementara, hilang saat cold start) sehingga data opt-out tidak tersimpan permanen.
-- Indexer: sinkronisasi penuh dijalankan dengan `npm run indexer` di mesin yang selalu menyala, memakai `DATABASE_URL` yang sama. `/api/cron/index` (header `Authorization: Bearer $CRON_SECRET`) menjalankan satu putaran terbatas untuk menjaga tetap sinkron.
+- Indexer: `/api/cron/index` dipanggil berulang untuk backfill (batas waktu per panggilan, batch write ke Turso), cron harian sebagai cadangan, dan setiap request tokenize/launch menyusul blok terbaru secara otomatis (`ONDEMAND_CATCHUP_MAX_BLOCKS`). Sinkronisasi penuh alternatif dijalankan dengan `npm run indexer` di mesin yang selalu menyala, memakai `DATABASE_URL` yang sama. `/api/cron/index` (header `Authorization: Bearer $CRON_SECRET`) menjalankan satu putaran terbatas untuk menjaga tetap sinkron.
 
 ## Test
 ```bash

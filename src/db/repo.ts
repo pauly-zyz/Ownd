@@ -1,6 +1,6 @@
 import { getAddress, type Address, type Hex } from "viem";
 import type { FomoIndexProfile as FomoIndexLike } from "../core/resolver/fomoapi";
-import { exec, q } from "./client";
+import { db, exec, migrate, q } from "./client";
 import type { LaunchEvent } from "../core/montra/events";
 import type { Platform, ProfileSummary, VerificationSource } from "../core/resolver/types";
 import type { DuplicateCheck } from "../core/montra/launch";
@@ -53,6 +53,25 @@ export async function upsertOnchainLaunch(e: LaunchEvent, meta?: { name?: string
     [lc(e.token), lc(e.poolId), lc(e.creator), lc(e.feeRecipient), e.configId.toString(), lc(e.quoteToken), e.initialBuyHype.toString(), lc(e.txHash), Number(e.blockNumber), e.logIndex,
      meta?.name ?? null, meta?.symbol ?? null, meta?.image ?? null, meta?.description ?? null],
   );
+}
+
+/** Batched upsert (one round-trip per call) for fast backfills against remote libsql/Turso. */
+export async function upsertOnchainLaunches(items: Array<{ e: LaunchEvent; meta?: { name?: string; symbol?: string; image?: string; description?: string } }>) {
+  if (items.length === 0) return;
+  await migrate();
+  const sql = `INSERT INTO onchain_launches (token, pool_id, creator, fee_recipient, config_id, quote_token, initial_buy, tx_hash, block_number, log_index, name, symbol, image, description)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(token) DO UPDATE SET name=COALESCE(excluded.name, name), symbol=COALESCE(excluded.symbol, symbol), image=COALESCE(excluded.image, image), description=COALESCE(excluded.description, description)`;
+  for (let i = 0; i < items.length; i += 500) {
+    await db().batch(
+      items.slice(i, i + 500).map(({ e, meta }) => ({
+        sql,
+        args: [lc(e.token), lc(e.poolId), lc(e.creator), lc(e.feeRecipient), e.configId.toString(), lc(e.quoteToken), e.initialBuyHype.toString(), lc(e.txHash), Number(e.blockNumber), e.logIndex,
+          meta?.name ?? null, meta?.symbol ?? null, meta?.image ?? null, meta?.description ?? null],
+      })),
+      "write",
+    );
+  }
 }
 
 export async function onchainByRecipient(addr: Address): Promise<OnchainLaunchRow[]> {
