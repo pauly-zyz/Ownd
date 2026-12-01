@@ -1,0 +1,47 @@
+import { createPublicClient, http, type PublicClient } from "viem";
+import { resolveNetwork, type NetworkConfig } from "../core/chains";
+import { resolveMontraAddresses, type MontraAddresses } from "../core/montra/registry";
+import { PumpfunResolver } from "../core/resolver/pumpfun";
+
+export function network(): NetworkConfig {
+  return resolveNetwork(process.env.NEXT_PUBLIC_NETWORK, {
+    allowMainnet: process.env.ALLOW_MAINNET === "true",
+    rpc: {
+      fork: process.env.LOCAL_FORK_RPC_URL,
+      testnet: process.env.ELYSIUM_TESTNET_RPC_URL,
+      mainnet: process.env.ELYSIUM_MAINNET_RPC_URL,
+    },
+  });
+}
+
+let pc: PublicClient | null = null;
+export function publicClient(): PublicClient {
+  if (!pc) {
+    const n = network();
+    pc = createPublicClient({ chain: n.chain, transport: http(n.rpcUrl, { batch: true, retryCount: 2 }) }) as PublicClient;
+  }
+  return pc;
+}
+
+let addrs: Promise<MontraAddresses> | null = null;
+export function montra(): Promise<MontraAddresses> {
+  if (!addrs) {
+    addrs = resolveMontraAddresses(publicClient(), {
+      factory: process.env.MONTRA_FACTORY_OVERRIDE || undefined,
+      hook: process.env.MONTRA_HOOK_OVERRIDE || undefined,
+    }).catch((e) => {
+      addrs = null;
+      throw e;
+    });
+  }
+  return addrs;
+}
+
+export function pumpfun(): PumpfunResolver {
+  const client = publicClient();
+  return new PumpfunResolver({
+    apiBase: process.env.PUMPFUN_API_BASE,
+    userAgent: process.env.HTTP_USER_AGENT || "ownd-resolver/0.1",
+    chain: { getCode: (address) => client.getCode({ address }) },
+  });
+}
