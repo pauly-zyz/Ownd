@@ -37,12 +37,12 @@ describe("pool math, swap and claim encoding", () => {
     expect(s.initialized).toBe(true);
     expect(s.tick).toBe(0x29733);
     expect(hypePerToken(s.sqrtPriceX96)).toBeGreaterThan(0);
-    expect(decodeSlot0("0x" + "0".repeat(64)).initialized).toBe(false);
+    expect(decodeSlot0(("0x" + "0".repeat(64)) as Hex).initialized).toBe(false);
     // negative tick
     expect(decodeSlot0(("0x" + "0".repeat(18) + "fffffe" + "0".repeat(39) + "1") as Hex).tick).toBe(-2);
   });
   it("builds buy (payable) and sell (non-payable) swaps", () => {
-    const key = montraPoolKey("0xf9ab8098105a40adb98d72197f87d82eb1f63e74", MONTRA_MAINNET_DEFAULTS.hook);
+    const key = montraPoolKey("0xf9ab8098105a40adb98d72197f87d82eb1f63e74" as `0x${string}`, MONTRA_MAINNET_DEFAULTS.hook);
     const buy = buildSwap({ router: MONTRA_MAINNET_DEFAULTS.universalRouter, key, side: "buy", amountIn: 10n, minAmountOut: 1n, deadline: 1n });
     expect(buy.value).toBe(10n);
     expect(buy.data.slice(0, 10)).toBe("0x3593564c");

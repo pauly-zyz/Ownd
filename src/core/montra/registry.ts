@@ -7,6 +7,7 @@ export interface MontraAddresses {
   poolManager: Address;
   universalRouter: Address;
   permit2: Address;
+  quoter: Address;
   /** Where the values came from. */
   source: "registry" | "defaults" | "override";
 }
@@ -58,6 +59,7 @@ export async function resolveMontraAddresses(
           poolManager: r.poolManager,
           universalRouter: r.universalRouter ?? MONTRA_MAINNET_DEFAULTS.universalRouter,
           permit2: r.permit2 ?? MONTRA_MAINNET_DEFAULTS.permit2,
+          quoter: r.quoter ?? MONTRA_MAINNET_DEFAULTS.quoter,
           hook: MONTRA_MAINNET_DEFAULTS.hook, // hook is not a named registry entry; verified per launch
           source: "registry",
         };

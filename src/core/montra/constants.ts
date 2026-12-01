@@ -16,6 +16,7 @@ export const MONTRA_MAINNET_DEFAULTS = {
   poolManager: "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1",
   universalRouter: "0xa13f7611115752deb2b13813bdde16a5073e4b45",
   permit2: "0x000000000022d473030f116ddee9f6b43ac78ba3",
+  quoter: "0x379f556c5a748bd7cc9baf0f7a344094ac1814f5",
 } as const satisfies Record<string, Address>;
 
 /** Launch function selector on the factory (function name unknown; ABI encoding confirmed). */
