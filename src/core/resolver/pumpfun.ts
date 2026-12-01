@@ -135,12 +135,14 @@ export class PumpfunResolver {
       try {
         const code = await this.chain.getCode(evm);
         eoa = !code || code === "0x";
-        detail = eoa ? "EOA (tanpa bytecode)" : `kontrak (${(code!.length - 2) / 2} byte)`;
+        if (eoa) detail = "EOA (tanpa bytecode)";
+        else if (/^0xef0100[0-9a-fA-F]{40}$/.test(code!)) detail = `EOA dengan delegasi EIP-7702 ke 0x${code!.slice(8)} — bisa menolak transfer HYPE`;
+        else detail = `kontrak (${(code!.length - 2) / 2} byte)`;
       } catch (e) {
         detail = `gagal cek: ${(e as Error).message}`;
       }
       sources.push({ kind: "chain_eoa", label: "Alamat adalah EOA di Elysium", ok: eoa, detail, checkedAt: t() });
-      if (!eoa) reasons.push("Alamat bukan EOA di Elysium (atau gagal dicek).");
+      if (!eoa) reasons.push(`Alamat bukan EOA murni di Elysium: ${detail}.`);
     } else {
       reasons.push("Pengecekan on-chain (EOA) tidak dijalankan.");
       sources.push({ kind: "chain_eoa", label: "Alamat adalah EOA di Elysium", ok: false, detail: "tidak dicek", checkedAt: t() });

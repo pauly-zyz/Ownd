@@ -40,6 +40,16 @@ Di MetaMask, tambahkan jaringan `http://127.0.0.1:8545` dengan chainId `31337` d
 
 Untuk pengembangan cepat tanpa sinkronisasi penuh: set `INDEXER_START_BLOCK` dekat head, atau `MAX_INDEXER_LAG_BLOCKS=0`. Hati-hati: cara ini mematikan deteksi duplikat on-chain.
 
+## Testnet (mock Montra)
+Karena Montra tidak ada di Elysium testnet, tersedia `contracts/MockMontra.sol`, mock **khusus testnet** dengan antarmuka yang sama (launch, event, klaim). Mock ini tidak punya pool v4, jadi trade tidak tersedia.
+```bash
+npm run mock:compile && npm run mock:test                 # validasi mock di fork lokal
+```
+```bash
+npm run mock:deploy -- --network testnet                  # butuh DEPLOYER_PRIVATE_KEY (key testnet sekali pakai) di .env.local
+```
+Lalu set `NEXT_PUBLIC_NETWORK=testnet`, `MONTRA_FACTORY_OVERRIDE` dan `MONTRA_HOOK_OVERRIDE` sesuai output. Skrip menolak deploy ke mainnet.
+
 ## Test
 ```bash
 npm test                # unit: resolver, parameter launch, event/pool/swap/claim, DB, opt-out
@@ -66,5 +76,6 @@ scripts/         fork-e2e.ts
 ## Batasan yang diketahui
 - ABI Montra hasil reverse-engineering (kontrak tidak terverifikasi). Layout dibuktikan secara byte-for-byte dan lewat fork, tetapi kalau Montra meng-upgrade proxy factory, verifikasi ulang (`npm run test:fork`).
 - API pump.fun yang dipakai bersifat internal dan tidak terdokumentasi; bisa berubah atau dibatasi. Ownd memakai cache dan rate rendah.
+- Alamat dengan delegasi EIP-7702 dianggap tidak terverifikasi, karena delegasi bisa menolak transfer HYPE saat klaim (kasus ini terbukti di fork).
 - Statistik PnL belum tersedia dari sumber yang dipakai.
 - Imutabilitas rute fee belum bisa dibuktikan tanpa source code Montra.

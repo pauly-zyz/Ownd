@@ -74,6 +74,14 @@ describe("PumpfunResolver.resolve", () => {
     expect(p?.reasons.join(" ")).toMatch(/EOA/);
   });
 
+  it("is unverified for EIP-7702 delegated accounts (can reject HYPE transfers)", async () => {
+    const delegated = { getCode: async () => "0xef01002e623468c560072e91d7a94a1dcb2eefbdbe69cb" };
+    const r = new PumpfunResolver({ fetcher: mockFetch({ [`/users/${SOL}`]: { status: 200, body: user() }, [`/users/0x8bF55750830c70050C450ea7B840e87fa83F5255`]: { status: 200, body: user() } }), chain: delegated });
+    const p = await r.resolve(SOL);
+    expect(p?.level).toBe("unverified");
+    expect(p?.reasons.join(" ")).toMatch(/7702/);
+  });
+
   it("is unverified when the chain check is not run", async () => {
     const r = new PumpfunResolver({ fetcher: mockFetch({ [`/users/${SOL}`]: { status: 200, body: user() }, [`/users/0x8bF55750830c70050C450ea7B840e87fa83F5255`]: { status: 200, body: user() } }) });
     expect((await r.resolve(SOL))?.level).toBe("unverified");

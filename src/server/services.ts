@@ -23,7 +23,16 @@ export function parsePlatform(p: unknown): Platform {
 
 export async function resolveProfile(platform: Platform, id: string): Promise<ResolvedProfile> {
   if (platform === "fomo") return resolveFomoUnverified(id);
-  const p = await pumpfun().resolve(id);
+  const clean = id.trim();
+  if (!/^[A-Za-z0-9]{20,64}$/.test(clean) && !/^0x[0-9a-fA-F]{40}$/.test(clean)) {
+    throw new HttpError(400, "Masukkan alamat Solana/EVM atau URL profil pump.fun (bukan username).");
+  }
+  let p;
+  try {
+    p = await pumpfun().resolve(clean);
+  } catch (e) {
+    throw new HttpError(502, `Gagal menghubungi sumber profil: ${(e as Error).message}`);
+  }
   if (!p) throw new HttpError(404, "Profil tidak ditemukan");
   return p;
 }

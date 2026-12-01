@@ -51,7 +51,7 @@ UniversalRouter `execute(0x10 V4_SWAP, [actions 0x060c0f: SWAP_EXACT_IN_SINGLE, 
 - `eth_call` dari penerima mengembalikan jumlah yang bisa diklaim. Ownd memakai ini untuk "Siap diklaim". Diuji pada 120 pool mainnet: 39 pool > 0, 81 pool = 0, tanpa revert.
 - Event klaim: hook `0x8e516b1b…3ec7`, topics `[sig, poolId, recipient]`, data `[amount]`. Ownd menjumlahkannya sebagai "Sudah diklaim".
 - **Terbukti end-to-end di fork** (`npm run test:fork`): setelah launch + beli + jual pada pool baru, penerima mengeksekusi `claim` dan menerima **tepat** jumlah hasil simulasi; setelahnya saldo yang bisa diklaim menjadi 0; indexer mencatat event klaim.
-- Catatan: dalam satu eksperimen awal, simulasi klaim pada pool fork sempat revert `0xf4b3b1bc`. Penyebabnya belum diketahui (tidak terulang di E2E). Ownd menampilkan "—" kalau simulasi gagal, dan tidak pernah menebak jumlah.
+- `0xf4b3b1bc` = **transfer HYPE ke `to` gagal**. Ini terlihat di eksperimen awal karena penerimanya (akun dev Hardhat #1) punya delegasi EIP-7702 (`0xef0100…`) di Elysium mainnet yang menolak HYPE. Karena itu resolver Ownd menganggap alamat berdelegasi 7702 **tidak terverifikasi**. Penerima masih bisa mengklaim ke alamat lain lewat parameter `to`.
 
 ## Belum terbukti
 - Imutabilitas rute fee setelah launch (tanpa source code). Tidak ditemukan fungsi atau event perubahan penerima, tetapi itu bukan bukti.
