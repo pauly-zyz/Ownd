@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Tokenisasi profil komunitas di atas Montra (Elysium). Creator fee mengalir ke pemilik akun. Tidak resmi.",
 };
 
-const net = process.env.NEXT_PUBLIC_NETWORK ?? "fork";
+const net = process.env.NEXT_PUBLIC_NETWORK || process.env.NEXT_PUBLIC_DEFAULT_NETWORK || "fork";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

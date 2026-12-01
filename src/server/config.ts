@@ -4,7 +4,7 @@ import { resolveMontraAddresses, type MontraAddresses } from "../core/montra/reg
 import { PumpfunResolver } from "../core/resolver/pumpfun";
 
 export function network(): NetworkConfig {
-  return resolveNetwork(process.env.NEXT_PUBLIC_NETWORK, {
+  return resolveNetwork(process.env.NEXT_PUBLIC_NETWORK || process.env.NEXT_PUBLIC_DEFAULT_NETWORK, {
     allowMainnet: process.env.ALLOW_MAINNET === "true",
     rpc: {
       fork: process.env.LOCAL_FORK_RPC_URL,
@@ -35,6 +35,19 @@ export function montra(): Promise<MontraAddresses> {
     });
   }
   return addrs;
+}
+
+/**
+ * Montra is only deployed on mainnet (and therefore the mainnet fork). On testnet it is usable
+ * only with a MockMontra deployment configured via MONTRA_FACTORY_OVERRIDE/MONTRA_HOOK_OVERRIDE.
+ */
+export function montraAvailability(): { available: boolean; reason?: string } {
+  const n = network();
+  const hasOverride = !!(process.env.MONTRA_FACTORY_OVERRIDE && process.env.MONTRA_HOOK_OVERRIDE);
+  if (n.name === "testnet" && !hasOverride) {
+    return { available: false, reason: "Montra belum ter-deploy di Elysium testnet. Deploy MockMontra lalu set MONTRA_FACTORY_OVERRIDE dan MONTRA_HOOK_OVERRIDE untuk mengaktifkan tokenisasi." };
+  }
+  return { available: true };
 }
 
 export function pumpfun(): PumpfunResolver {

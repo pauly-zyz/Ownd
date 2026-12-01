@@ -15,6 +15,7 @@ interface ResolveRes {
   duplicates: { existing: { token: string; source: "ownd" | "onchain" | "imitation" }[]; optedOut: boolean };
   canTokenize: boolean;
   indexer: { synced: boolean; lag: number | null; maxLag: number };
+  montraStatus: { available: boolean; reason?: string };
   suggested: { name: string; symbol: string };
   tiers: { pct: number; isDefault: boolean; montraPct: number; creatorPct: number }[];
   network: { name: string; chainId: number };
@@ -132,7 +133,10 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
           </div>
         </section>
 
-        {!data.indexer.synced && (
+        {!data.montraStatus.available && (
+          <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn"><b>Tokenisasi belum aktif di jaringan ini.</b> {data.montraStatus.reason}</section>
+        )}
+        {data.montraStatus.available && !data.indexer.synced && (
           <section className="card border-warn/40 bg-warn-soft p-5 text-sm text-warn">
             <b>Indexer belum sinkron</b> (tertinggal {data.indexer.lag ?? "?"} blok). Tokenisasi ditunda sampai semua launch Montra on-chain tercatat, supaya aturan satu profil = satu token bisa dicek.
           </section>

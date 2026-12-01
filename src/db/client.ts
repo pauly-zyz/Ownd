@@ -1,21 +1,26 @@
 import { createClient, type Client, type InArgs } from "@libsql/client";
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { SCHEMA_SQL } from "./schema";
 
 let client: Client | null = null;
 let migrated: Promise<void> | null = null;
 
 export function db(): Client {
-  if (!client) client = createClient({ url: process.env.DATABASE_URL || "file:./ownd.db" });
+  if (!client) {
+    // On Vercel the filesystem is read-only except /tmp (ephemeral). Use a remote libsql/Turso
+    // DATABASE_URL (+ DATABASE_AUTH_TOKEN) for persistence; /tmp is a demo-only fallback.
+    const url = process.env.DATABASE_URL || (process.env.VERCEL ? "file:/tmp/ownd.db" : "file:./ownd.db");
+    client = createClient({ url, authToken: process.env.DATABASE_AUTH_TOKEN || undefined });
+  }
   return client;
 }
 
 /** Apply schema.sql (idempotent). */
 export function migrate(c: Client = db()): Promise<void> {
   if (!migrated) {
-    const file = path.join(process.cwd(), "src/db/schema.sql");
-    const sql = readFileSync(file, "utf8");
-    migrated = c.executeMultiple(sql);
+    migrated = c.executeMultiple(SCHEMA_SQL).catch((e) => {
+      migrated = null;
+      throw e;
+    });
   }
   return migrated;
 }

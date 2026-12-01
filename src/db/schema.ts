@@ -1,4 +1,5 @@
--- Ownd schema (SQLite / libsql). Portable to Postgres with minor type changes.
+/** Ownd schema (SQLite / libsql). Embedded so serverless bundles always include it. */
+export const SCHEMA_SQL = `-- Ownd schema (SQLite / libsql). Portable to Postgres with minor type changes.
 
 -- Every Montra launch seen on-chain (not only Ownd's). Used for duplicate detection (rule 2).
 CREATE TABLE IF NOT EXISTS onchain_launches (
@@ -104,3 +105,4 @@ CREATE TABLE IF NOT EXISTS indexer_state (
   key            TEXT PRIMARY KEY,
   value          TEXT NOT NULL
 );
+`;

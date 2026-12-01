@@ -8,7 +8,7 @@ import { hypePerToken, montraPoolKey, readSlot0 } from "../core/montra/pool";
 import { resolveFomoUnverified, FOMO_TOKENIZATION_ENABLED } from "../core/resolver/fomo";
 import type { Platform, ProfileSummary, ResolvedProfile } from "../core/resolver/types";
 import * as repo from "../db/repo";
-import { montra, network, publicClient, pumpfun } from "./config";
+import { montra, montraAvailability, network, publicClient, pumpfun } from "./config";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -74,7 +74,8 @@ export async function indexerStatus() {
   const n = network();
   const max = BigInt(process.env.MAX_INDEXER_LAG_BLOCKS ?? "5000");
   const last = await repo.getState(`${n.name}:launches:last`);
-  const head = await publicClient().getBlockNumber();
+  const head = await publicClient().getBlockNumber().catch(() => null);
+  if (head === null) return { synced: false, lag: null, maxLag: Number(max) };
   const lag = last ? head - BigInt(last) : null;
   return { synced: max === 0n || (lag !== null && lag <= max), lag: lag === null ? null : Number(lag), maxLag: Number(max) };
 }
@@ -86,11 +87,13 @@ export async function resolveForTokenize(platform: Platform, id: string) {
   const n = network();
   const enabled = platform === "pumpfun" || FOMO_TOKENIZATION_ENABLED;
   const indexer = await indexerStatus();
+  const montraStatus = montraAvailability();
   return {
     profile,
     duplicates,
     indexer,
-    canTokenize: enabled && indexer.synced && profile.level === "verified" && duplicates.existing.length === 0 && !duplicates.optedOut,
+    montraStatus,
+    canTokenize: enabled && montraStatus.available && indexer.synced && profile.level === "verified" && duplicates.existing.length === 0 && !duplicates.optedOut,
     suggested: suggestTokenIdentity(profile.username),
     tiers: FEE_TIERS.map((t) => ({ pct: t.pct, isDefault: !!t.isDefault, montraPct: MONTRA_PROTOCOL_FEE_PCT, creatorPct: creatorSharePct(t.pct) })),
     network: { name: n.name, chainId: n.chain.id },
@@ -101,6 +104,8 @@ export async function resolveForTokenize(platform: Platform, id: string) {
 export async function prepareLaunch(body: { platform: unknown; id: unknown; tierPct: unknown; name: unknown; symbol: unknown; recipient: unknown; initialBuyHype?: unknown }) {
   const platform = parsePlatform(body.platform);
   if (typeof body.id !== "string" || typeof body.recipient !== "string" || !isAddress(body.recipient, { strict: false })) throw new HttpError(400, "Input tidak valid");
+  const ms = montraAvailability();
+  if (!ms.available) throw new HttpError(503, ms.reason!, "MONTRA_UNAVAILABLE");
   const idx = await indexerStatus();
   if (!idx.synced) throw new HttpError(503, `Indexer belum sinkron (tertinggal ${idx.lag ?? "?"} blok). Tokenisasi ditunda agar deteksi duplikat on-chain akurat.`, "INDEXER_LAG");
   // Always re-resolve fresh; never trust client-provided addresses.

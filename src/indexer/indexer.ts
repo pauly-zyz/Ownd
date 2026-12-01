@@ -18,6 +18,8 @@ export interface IndexerOptions {
   startBlock: bigint;
   chunk: bigint;
   decodeMetadata: boolean;
+  /** Max chunks per scan per tick (serverless time budget). Unlimited when omitted. */
+  maxChunks?: number;
   log?: (msg: string) => void;
 }
 
@@ -52,7 +54,8 @@ export class Indexer {
     const k = this.key("launches:last");
     let from = BigInt((await repo.getState(k)) ?? (this.o.startBlock - 1n).toString()) + 1n;
     let n = 0;
-    while (from <= head) {
+    let chunks = 0;
+    while (from <= head && (this.o.maxChunks === undefined || chunks++ < this.o.maxChunks)) {
       const to = from + this.o.chunk - 1n > head ? head : from + this.o.chunk - 1n;
       const logs = await this.getLogs(this.o.addresses.factory, LAUNCH_EVENT_TOPIC, from, to);
       for (const l of logs) {
@@ -133,7 +136,8 @@ export class Indexer {
       return;
     }
     const tsCache = new Map<bigint, number>();
-    while (from <= head) {
+    let chunks = 0;
+    while (from <= head && (this.o.maxChunks === undefined || chunks++ < this.o.maxChunks)) {
       const to = from + this.o.chunk - 1n > head ? head : from + this.o.chunk - 1n;
       for (const l of await this.getLogs(this.o.addresses.hook, CLAIMED_TOPIC, from, to)) {
         const pool = l.topics[1]?.toLowerCase();

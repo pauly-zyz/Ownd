@@ -50,6 +50,13 @@ npm run mock:deploy -- --network testnet                  # butuh DEPLOYER_PRIVA
 ```
 Lalu set `NEXT_PUBLIC_NETWORK=testnet`, `MONTRA_FACTORY_OVERRIDE` dan `MONTRA_HOOK_OVERRIDE` sesuai output. Skrip menolak deploy ke mainnet.
 
+## Deploy (Vercel)
+Push ke branch produksi otomatis memicu deploy. Perilaku di Vercel:
+- Tanpa `NEXT_PUBLIC_NETWORK`, jaringan default **testnet** (fork lokal tidak ada di Vercel). Mainnet tidak pernah jadi default dan tetap butuh `ALLOW_MAINNET=true` + `NEXT_PUBLIC_ALLOW_MAINNET=true`.
+- Di testnet, tokenisasi **nonaktif** sampai MockMontra di-deploy dan `MONTRA_FACTORY_OVERRIDE`/`MONTRA_HOOK_OVERRIDE` di-set. Explore, resolver, panduan klaim dan opt-out tetap berjalan.
+- Database: set `DATABASE_URL` ke libsql/Turso (`libsql://…`) + `DATABASE_AUTH_TOKEN`. Tanpa itu dipakai `/tmp` (sementara, hilang saat cold start) sehingga data opt-out tidak tersimpan permanen.
+- Indexer: sinkronisasi penuh dijalankan dengan `npm run indexer` di mesin yang selalu menyala, memakai `DATABASE_URL` yang sama. `/api/cron/index` (header `Authorization: Bearer $CRON_SECRET`) menjalankan satu putaran terbatas untuk menjaga tetap sinkron.
+
 ## Test
 ```bash
 npm test                # unit: resolver, parameter launch, event/pool/swap/claim, DB, opt-out
