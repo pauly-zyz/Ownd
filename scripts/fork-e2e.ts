@@ -56,7 +56,10 @@ async function main() {
   }
 
   rmSync(DB, { force: true });
-  const env = { ...process.env, NEXT_PUBLIC_NETWORK: "fork", ALLOW_MAINNET: "false", LOCAL_FORK_RPC_URL: RPC, DATABASE_URL: `file:./${DB}`, PORT: String(PORT) };
+  // Index only from (near) the current head: the server's on-demand catch-up would otherwise
+  // replay the whole mainnet history through the fork.
+  const headAtStart = await pub.getBlockNumber();
+  const env = { ...process.env, NEXT_PUBLIC_NETWORK: "fork", ALLOW_MAINNET: "false", LOCAL_FORK_RPC_URL: RPC, DATABASE_URL: `file:./${DB}`, PORT: String(PORT), INDEXER_START_BLOCK: String(headAtStart - 5n) };
   // Refuse to run against a stale server left on the port.
   try { await fetch(BASE + "/api/tokens"); throw new Error(`port ${PORT} already in use — stop the old server first`); } catch (e) { if ((e as Error).message.includes("already in use")) throw e; }
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
