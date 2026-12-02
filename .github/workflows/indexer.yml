@@ -1,0 +1,14 @@
+name: indexer-tick
+# Keeps Ownd's Montra launch index fresh (the throttled endpoint is public and read-only).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping indexer
+        run: curl -fsS -m 90 -X POST https://ownd-sooty.vercel.app/api/index/tick || true

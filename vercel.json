@@ -3,5 +3,5 @@
   "framework": "nextjs",
   "installCommand": "npm ci",
   "buildCommand": "next build",
-  "crons": [{ "path": "/api/cron/index", "schedule": "17 4 * * *" }]
+  "crons": [{ "path": "/api/index/tick", "schedule": "17 4 * * *" }, { "path": "/api/cron/index", "schedule": "43 16 * * *" }]
 }

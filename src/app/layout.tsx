@@ -8,6 +8,7 @@ import { Providers } from "@/components/Providers";
 import { Connect } from "@/components/Connect";
 import { Logo } from "@/components/Logo";
 import { Nav } from "@/components/Nav";
+import { IndexerPing } from "@/components/IndexerPing";
 
 export const metadata: Metadata = {
   title: "Ownd — tokenize the traders you believe in",
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <Providers>
+          <IndexerPing />
           {net !== "mainnet" && (
             <div className="relative z-10 border-b border-warn/15 bg-warn/[0.06] px-4 py-1.5 text-center text-[12px] font-medium text-warn">
               <span className="mr-2 inline-block h-1.5 w-1.5 -translate-y-px rounded-full bg-warn" />
