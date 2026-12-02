@@ -78,9 +78,11 @@ async function main() {
     const startHead = await pub.getBlockNumber();
     const idx = new Indexer({ client: pub as never, addresses: { factory: "0x38d3ef3a06d18fa3286fb5deafe611be725fcd15", hook: "0x6b1216a40b65c83e9c9e18a562c446697b8cf8ec", poolManager: "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1", universalRouter: "0xa13f7611115752deb2b13813bdde16a5073e4b45", permit2: "0x000000000022d473030f116ddee9f6b43ac78ba3", quoter: "0x379f556c5a748bd7cc9baf0f7a344094ac1814f5", source: "defaults" }, network: "fork", startBlock: startHead - 5n, chunk: 100n, decodeMetadata: true, log: () => {} });
 
-    console.log("\n[0] Indexer sync guard");
-    const unsynced = await api<any>("/api/launch/prepare", { method: "POST", body: JSON.stringify({ platform: "pumpfun", id: "x", tierPct: 1, name: "X", symbol: "X", recipient: user.address }) });
-    check(unsynced.status === 503 && unsynced.body.code === "INDEXER_LAG", "launch refused while the indexer is not synced");
+    console.log("\n[0] Indexer: on-demand catch-up");
+    // Empty index: the server catches up (bounded) inside the request, then the guard passes and
+    // the request fails later on input validation instead of INDEXER_LAG.
+    const first = await api<any>("/api/launch/prepare", { method: "POST", body: JSON.stringify({ platform: "pumpfun", id: "x", tierPct: 1, name: "X", symbol: "X", recipient: user.address }) });
+    check(first.body.code !== "INDEXER_LAG", `index caught up on demand (request then failed with ${first.status} for the bad input)`);
     await idx.tick();
 
     console.log("\n[1] Explore + resolve");
