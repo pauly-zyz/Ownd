@@ -23,7 +23,7 @@ export default function Tokens() {
               <div className="font-semibold">{r.name} <span className="text-ink-mute">${r.symbol}</span></div>
               <div className="text-xs text-ink-mute">@{r.username} ({r.platform === "pumpfun" ? "pump.fun" : "Fomo"}) · {r.tierPct}% fee → {short(r.recipient)}</div>
             </div>
-            <div className="ml-auto flex flex-col items-end gap-1"><Pill tone="warn">Unofficial</Pill>{r.status === "mismatch" && <Pill tone="bad">mismatch</Pill>}</div>
+            <div className="ml-auto flex flex-col items-end gap-1"><Pill>Community</Pill>{r.status === "mismatch" && <Pill tone="bad">mismatch</Pill>}</div>
           </Link>
         ))}
       </div>

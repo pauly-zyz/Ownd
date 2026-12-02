@@ -3,7 +3,7 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, usePublicClient, useSendTransaction, useWriteContract } from "wagmi";
 import { formatEther, maxUint256, parseEther, type Address, type Hex } from "viem";
-import { Avatar, Pill, Unofficial } from "@/components/Badges";
+import { Avatar, CommunityChip, NotEndorsed, Pill } from "@/components/Badges";
 import { Connect } from "@/components/Connect";
 import { PriceChart } from "@/components/PriceChart";
 import { encodeClaim } from "@/core/montra/claim";
@@ -37,8 +37,9 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <div>
           <div className="font-display text-3xl font-extrabold tracking-tight">{d.name} <span className="text-ink-mute">${d.symbol}</span></div>
           <div className="text-sm text-ink-soft">Community token for @{d.username} ({d.platform === "pumpfun" ? "pump.fun" : "Fomo, owner-registered handle"}) · {d.tierPct}% fee tier</div>
+          <div className="mt-1"><NotEndorsed username={d.username} /></div>
         </div>
-        <div className="ml-auto flex flex-col items-end gap-1"><Unofficial />{d.status === "mismatch" && <Pill tone="bad">WARNING: fee route mismatch</Pill>}</div>
+        <div className="ml-auto flex flex-col items-end gap-1"><CommunityChip />{d.status === "mismatch" && <Pill tone="bad">WARNING: fee route mismatch</Pill>}</div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">

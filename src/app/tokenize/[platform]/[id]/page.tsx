@@ -3,7 +3,7 @@ import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { useAccount, usePublicClient, useSendTransaction } from "wagmi";
 import { formatEther, parseEther, type Address, type Hex } from "viem";
-import { Avatar, Pill, Unofficial } from "@/components/Badges";
+import { Avatar, CommunityChip, Pill } from "@/components/Badges";
 import { Connect } from "@/components/Connect";
 import { assertCalldataRoutesTo, sanitizeSymbol } from "@/core/montra/launch";
 import type { ResolvedProfile } from "@/core/resolver/types";
@@ -104,7 +104,7 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
             <div className="font-display text-2xl font-extrabold">@{p.username}</div>
             <div className="text-sm text-ink-mute">{p.platform === "pumpfun" ? <>pump.fun · {compact(p.followers)} followers</> : "Fomo · owner-registered"}</div>
           </div>
-          <div className="ml-auto"><Unofficial /></div>
+          <div className="ml-auto"><CommunityChip /></div>
         </div>
 
         <section className="card space-y-3 p-5">

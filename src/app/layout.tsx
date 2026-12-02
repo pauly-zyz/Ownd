@@ -12,7 +12,7 @@ import { IndexerPing } from "@/components/IndexerPing";
 
 export const metadata: Metadata = {
   title: "Ownd — tokenize the traders you believe in",
-  description: "Community profile tokens on Montra (Elysium). Creator fees flow to the account owner, never to the launcher. Unofficial.",
+  description: "Community profile tokens on Montra (Elysium). Creator fees flow to the account owner, never to the launcher.",
 };
 
 const net = process.env.NEXT_PUBLIC_NETWORK || process.env.NEXT_PUBLIC_DEFAULT_NETWORK || "fork";
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Logo />
                 <p className="max-w-sm text-xs leading-relaxed text-ink-mute">
                   Ownd is an independent community project built on Montra (Elysium). It is <b className="text-ink-soft">not affiliated</b> with pump.fun,
-                  Fomo, Montra, or the account owners whose profiles are tokenized. Every token is labelled &quot;Unofficial — community-made&quot;.
+                  Fomo, Montra, or the account owners whose profiles are tokenized. Tokens are launched by the community and are not created or endorsed by the account owners.
                   Creator fees are routed to the account&apos;s own EVM address, never to the launcher. Not financial advice.
                 </p>
               </div>
