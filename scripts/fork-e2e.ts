@@ -16,7 +16,7 @@ import { elysiumFork, resolveNetwork, MainnetNotAllowedError } from "../src/core
 import { applySlippage, buildSwap, erc20Abi, permit2Abi, quoterAbi } from "../src/core/montra/swap";
 import { encodeClaim, readClaimable } from "../src/core/montra/claim";
 import { decodeLaunchCalldata } from "../src/core/montra/launch";
-import { UNOFFICIAL_LABEL } from "../src/core/branding";
+import { COMMUNITY_LABEL, NOT_ENDORSED } from "../src/core/branding";
 
 const PORT = 3100;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -114,7 +114,7 @@ async function main() {
     const decoded = decodeLaunchCalldata(prep.body.tx.data);
     check(decoded.recipients.length === 1 && decoded.recipients[0] === recipient && decoded.bps[0] === 10000n, "calldata routes 100% of creator fee to the verified address");
     check(decoded.configId === 1n, "tier 2% -> configId 1");
-    check(decoded.meta.description.startsWith(UNOFFICIAL_LABEL), "description carries the Unofficial label");
+    check(decoded.meta.description.startsWith(COMMUNITY_LABEL) && decoded.meta.description.includes(NOT_ENDORSED), "description carries the community / non-endorsement statement");
     const hash = await wallet.sendTransaction({ to: prep.body.tx.to, data: prep.body.tx.data, value: BigInt(prep.body.tx.value), gas: 15_000_000n });
     const sub = await api<any>("/api/launch/submit", { method: "POST", body: JSON.stringify({ launchId: prep.body.launchId, txHash: hash }) });
     let st = sub.body;

@@ -173,7 +173,7 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
             <div><label className="label">Ticker</label><input className="input" maxLength={10} value={symbol} onChange={(e) => setSymbol(sanitizeSymbol(e.target.value))} /></div>
           </div>
           <div className="max-w-xs"><label className="label">Initial buy (HYPE, optional)</label><input className="input" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} />{buyWei == null && <p className="mt-1 text-xs text-bad">Invalid amount</p>}</div>
-          <p className="text-xs text-ink-mute">Name/ticker must not use the pump.fun or Fomo name or brand. The token description always starts with the &quot;Unofficial — community-made&quot; label.</p>
+          <p className="text-xs text-ink-mute">Name/ticker must not use the pump.fun or Fomo name or brand. The on-chain description notes that the token is a community token, not created or endorsed by the account owner.</p>
         </section>
       </div>
 
@@ -200,7 +200,7 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
               </dl>
               <label className="flex gap-2 text-xs text-ink-soft">
                 <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-                I understand this token is unofficial, not affiliated with the account owner or the platform, and that creator fees flow to the address above permanently.
+                I understand this is a community token, not created or endorsed by the account owner or the platform, and that creator fees flow to the address above permanently.
               </label>
               <button className="btn-primary w-full" disabled={!ack || busy || !!status} onClick={sign}>{busy ? "Processing…" : "Sign & launch"}</button>
               <button className="btn-ghost w-full" disabled={busy} onClick={() => setPrep(null)}>Edit</button>

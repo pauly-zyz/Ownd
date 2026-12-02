@@ -35,7 +35,6 @@ body::before {
   .input { @apply w-full rounded-xl border border-paper-line bg-black/30 px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-mute focus:border-accent/60 focus:ring-4 focus:ring-accent/10; }
   .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[.14em] text-ink-mute; }
   .mono { @apply break-all font-mono text-[12.5px]; }
-  .unofficial { @apply inline-flex items-center gap-1.5 rounded-full border border-warn/30 bg-warn-soft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-warn; }
   .gradient-text { @apply bg-gradient-to-r from-accent via-[#a9e6e4] to-accent-hot bg-clip-text text-transparent; }
   .seg { @apply inline-flex rounded-xl border border-paper-line bg-black/30 p-1 text-sm; }
   .seg-btn { @apply rounded-lg px-3.5 py-1.5 font-medium text-ink-mute transition hover:text-ink; }

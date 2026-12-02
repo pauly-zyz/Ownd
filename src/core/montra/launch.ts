@@ -1,5 +1,5 @@
 import { concatHex, decodeAbiParameters, encodeAbiParameters, getAddress, isAddress, zeroAddress, type Address, type Hex } from "viem";
-import { buildDescription, containsBrand, UNOFFICIAL_LABEL } from "../branding";
+import { buildDescription, COMMUNITY_LABEL, containsBrand, NOT_ENDORSED } from "../branding";
 import type { ResolvedProfile } from "../resolver/types";
 import { BPS_DENOMINATOR, configIdForTier, LAUNCH_SELECTOR, TOTAL_SUPPLY } from "./constants";
 
@@ -167,7 +167,7 @@ export function buildLaunchParams(input: BuildLaunchInput): LaunchParams {
   if (!/^0x[0-9a-fA-F]{64}$/.test(input.salt)) throw new LaunchGuardError("INVALID_AMOUNT", "Invalid salt.");
 
   const description = buildDescription({ username: profile.username, platform: profile.platform });
-  if (!description.startsWith(UNOFFICIAL_LABEL)) throw new Error("invariant: unofficial label missing");
+  if (!description.startsWith(COMMUNITY_LABEL) || !description.includes(NOT_ENDORSED)) throw new Error("invariant: community / non-endorsement statement missing");
 
   return {
     name,
@@ -213,7 +213,8 @@ export function assertCalldataRoutesTo(data: Hex, recipient: Address, value: big
     p.bps.length === 1 &&
     p.bps[0] === BPS_DENOMINATOR &&
     p.initialBuyHype === value &&
-    p.meta.description.startsWith(UNOFFICIAL_LABEL);
+    p.meta.description.startsWith(COMMUNITY_LABEL) &&
+    p.meta.description.includes(NOT_ENDORSED);
   if (!ok) throw new LaunchGuardError("CALLDATA_MISMATCH", "Launch calldata does not route fees to the verified address.");
   return p;
 }

@@ -2,12 +2,12 @@
 
 Launchpad komunitas di atas **Montra** (Elysium, L2 ekosistem Hyperliquid, gas HYPE). Siapa saja bisa men-tokenize profil top pump.fun. Setiap token mewakili satu profil, dan **creator fee mengalir ke alamat EVM milik akun tersebut**, bukan ke orang yang men-tokenize.
 
-> Setiap token berlabel **"Unofficial — community-made"**. Ownd tidak berafiliasi dengan pump.fun, Fomo, Montra, maupun pemilik akun.
+> Setiap token adalah token komunitas: metadata on-chain menyatakan token **tidak dibuat atau didukung** oleh pemilik akun. Ownd tidak berafiliasi dengan pump.fun, Fomo, Montra, maupun pemilik akun.
 
 ## Status
 - **Fase 1 (MVP): selesai**, diuji di fork lokal mainnet Elysium. **Produksi (Vercel) berjalan di mainnet Elysium** atas persetujuan eksplisit pemilik (2026-12-01): `NEXT_PUBLIC_NETWORK=mainnet`, `ALLOW_MAINNET=true`.
 - Fomo: tab Explore menampilkan **leaderboard top Fomo** (followers, PnL 7 hari, wallet) dari indeks independen **fomoapi.io** (`FOMOAPI_KEY`, di-cache 3 jam). Fomo sendiri tidak punya API publik. Tokenisasi profil Fomo tetap butuh **registrasi pemilik** di `/fomo/register`: pemilik menandatangani pesan dengan wallet EVM akun Fomo-nya, dan bila indeks punya data wallet untuk handle itu, **wallet penandatangan harus sama** (anti-peniruan). Fee dirutekan ke wallet penandatangan.
-- UI web berbahasa Inggris; label token: **"Unofficial — community-made"**.
+- UI web berbahasa Inggris. Label "Unofficial" dihapus atas permintaan pemilik (2026-12-02); diganti chip "Community token" + kalimat non-endorsement.
 - Fase 2 (vault klaim, leaderboard, notifikasi, X): belum dikerjakan.
 
 Dokumen: [Laporan Fase 0](docs/phase0-report.md) · [Integrasi Montra](docs/montra-integration.md)
@@ -17,7 +17,7 @@ Dokumen: [Laporan Fase 0](docs/phase0-report.md) · [Integrasi Montra](docs/mont
 |---|---|
 | 1. Penerima harus terverifikasi | `PumpfunResolver.resolve` mewajibkan `canonical_evm_wallet` + round-trip ke `userId` yang sama + EOA di Elysium. `buildLaunchParams` menolak jika level ≠ `verified` atau penerima ≠ alamat terverifikasi. Calldata di-decode ulang dan dicek di **server dan klien** sebelum tanda tangan (`assertCalldataRoutesTo`), lalu dicek lagi pada tx yang dikirim (`/api/launch/submit`) dan pada event (`refreshLaunch`/indexer). |
 | 2. Satu profil = satu token | Unique index DB `(platform, profile_id)` untuk launch live; indexer mencatat **semua** launch Montra; penerima on-chain yang sama dan token tiruan (nama/ticker = handle, atau gambar = avatar) dihitung "sudah di-tokenize"; launch ditolak saat indexer tertinggal (`MAX_INDEXER_LAG_BLOCKS`). |
-| 3. Tidak terlihat resmi | Tanpa logo/merek; nama/ticker yang memuat "pump.fun"/"fomo" ditolak; deskripsi token selalu diawali label Unofficial; label tampil di setiap halaman token. |
+| 3. Tidak terlihat resmi | Tanpa logo/merek; nama/ticker yang memuat "pump.fun"/"fomo" ditolak; deskripsi token selalu diawali "Community token" + "Not created or endorsed by the account owner"; label tampil di setiap halaman token. |
 | 4. Tanpa secret di repo | Konfigurasi lewat `.env` (lihat `.env.example`). Tidak ada private key. Skrip fork hanya memakai kunci dev Hardhat yang memang publik. |
 | 5. Testnet/fork dulu | `resolveNetwork()` melempar error untuk mainnet kecuali `ALLOW_MAINNET=true`. Default `NEXT_PUBLIC_NETWORK=fork`. |
 
@@ -70,7 +70,7 @@ npm run build && npm run test:fork   # E2E di fork: explore → resolve → laun
 ```
 src/core/        logika murni (dites)
   chains.ts        definisi Elysium mainnet/testnet/fork + gerbang mainnet
-  branding.ts      label Unofficial, filter merek
+  branding.ts      label komunitas / non-endorsement, filter merek
   optout.ts        pesan & verifikasi tanda tangan opt-out
   resolver/        pump.fun (terverifikasi) · Fomo (read-only)
   montra/          constants · launch (builder + guard) · events · registry · pool · swap · claim

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Fetcher } from "./types";
 
 /**
- * Client for fomoapi.io — an independent (unofficial) index of Fomo profiles and their wallets.
+ * Client for fomoapi.io — an independent third-party index of Fomo profiles and their wallets.
  * Used for DISPLAY (Explore leaderboard) and as an independent cross-check when a Fomo owner
  * registers. It is never, on its own, enough to route fees (rule 1): tokenization still needs the
  * owner's signature from that wallet.

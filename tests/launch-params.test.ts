@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { getAddress, type Hex } from "viem";
 import { assertCalldataRoutesTo, buildLaunchParams, decodeLaunchCalldata, encodeLaunchCalldata, LaunchGuardError, suggestTokenIdentity, type BuildLaunchInput } from "@/core/montra/launch";
 import { configIdForTier, creatorSharePct, FEE_TIERS, LAUNCH_SELECTOR, TOTAL_SUPPLY } from "@/core/montra/constants";
-import { UNOFFICIAL_LABEL } from "@/core/branding";
+import { COMMUNITY_LABEL, NOT_ENDORSED } from "@/core/branding";
 import type { ResolvedProfile } from "@/core/resolver/types";
 
 const ADDR = getAddress("0x8bf55750830c70050c450ea7b840e87fa83f5255");
@@ -28,7 +28,9 @@ describe("buildLaunchParams guards", () => {
     expect(p.bps).toEqual([10000n]);
     expect(p.totalSupply).toBe(TOTAL_SUPPLY);
     expect(p.configId).toBe(0n);
-    expect(p.meta.description.startsWith(UNOFFICIAL_LABEL)).toBe(true);
+    expect(p.meta.description.startsWith(COMMUNITY_LABEL)).toBe(true);
+    expect(p.meta.description).toContain(NOT_ENDORSED);
+    expect(p.meta.description).not.toMatch(/unofficial/i);
     expect(p.meta.socials[4]).toBe("https://pump.fun/profile/Fsvp");
   });
   it("refuses unverified profiles (rule 1)", () => {
