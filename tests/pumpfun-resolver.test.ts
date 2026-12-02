@@ -107,6 +107,27 @@ describe("PumpfunResolver.resolve", () => {
   });
 });
 
+describe("PumpfunResolver when pump.fun restricts /users/{address} (403 Client not allowed)", () => {
+  const blocked = { status: 403, body: { statusCode: 403, message: "Client not allowed" } };
+  it("falls back to the public users list and still verifies", async () => {
+    const list = [user({ userId: "x1", address: "So1anaOther11111111111111111111111", canonical_svm_wallet: "So1anaOther11111111111111111111111", canonical_evm_wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" }), user()];
+    const r = new PumpfunResolver({ apiBase: "https://blocked-1.invalid", fetcher: mockFetch({ [`/users/${SOL}`]: blocked, "/users?limit=100&offset=0": { status: 200, body: list } }), chain: eoa });
+    const p = await r.resolve(SOL);
+    expect(p?.level).toBe("verified");
+    expect(p?.evmAddress).toBe("0x8bF55750830c70050C450ea7B840e87fa83F5255");
+    expect(p?.sources[0].label).toMatch(/public users list/);
+    expect(p?.sources[1].label).toMatch(/Reverse lookup/);
+  });
+  it("returns null when the profile is not in the public list", async () => {
+    const r = new PumpfunResolver({ apiBase: "https://blocked-2.invalid", fetcher: mockFetch({ [`/users/${SOL}`]: blocked, "/users?limit=100&offset=0": { status: 200, body: [] } }), chain: eoa });
+    expect(await r.resolve(SOL)).toBeNull();
+  });
+  it("finds profiles by EVM address too", async () => {
+    const r = new PumpfunResolver({ apiBase: "https://blocked-3.invalid", fetcher: mockFetch({ "/users?limit=100&offset=0": { status: 200, body: [user()] } }) });
+    expect((await r.findInList("0x8BF55750830C70050C450EA7B840E87FA83F5255"))?.userId).toBe("e5f3fa8a-ff9d-49a5-8719-90c556b508a2");
+  });
+});
+
 describe("PumpfunResolver.listTop", () => {
   it("dedupes and skips banned users", async () => {
     const list = [user(), user(), user({ userId: "b", username: "banned", is_banned: true }), user({ userId: "c", username: "noevm", canonical_evm_wallet: null })];

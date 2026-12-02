@@ -6,100 +6,146 @@
   @font-face { font-family: "Bricolage"; src: url("../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; }
   @font-face { font-family: "Inter"; src: url("../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: transparent; }
-  .stage { position: relative; overflow: hidden; }
+  body { background: #1b1b1f; padding: 20px; display: grid; gap: 30px; }
+  .stage { position: relative; overflow: hidden; background: #05040f; }
+  .logo { width: 500px; height: 500px; }
+  .banner { width: 1500px; height: 500px; font-family: "Inter", sans-serif; color: #f2f1fb; }
+  .layer { position: absolute; inset: 0; }
+  .label { color: #999; font: 600 14px Inter; }
 
-  /* ---------- LOGO 500x500 ---------- */
-  #logo { width: 500px; height: 500px; background: radial-gradient(120% 120% at 20% 10%, #ffa45c 0%, #ff8a3d 30%, #ff5e74 65%, #ff3f8e 100%); }
-  #logo .shine { position: absolute; inset: -40%; background: conic-gradient(from var(--rot, 0deg), transparent 0deg, rgba(255,255,255,.18) 40deg, transparent 90deg, transparent 360deg); mix-blend-mode: soft-light; }
-  #logo svg { position: absolute; inset: 0; }
-
-  /* ---------- BANNER 1500x500 ---------- */
-  #banner { width: 1500px; height: 500px; background: #08080b; font-family: "Inter", sans-serif; color: #f5f4f7; }
-  #banner .grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px); background-size: 50px 50px; mask-image: radial-gradient(ellipse 70% 90% at 70% 50%, #000 30%, transparent 80%); }
-  #banner .glow1 { position: absolute; width: 760px; height: 760px; right: -120px; top: -150px; border-radius: 50%; background: radial-gradient(circle, rgba(255,79,139,.42), transparent 62%); opacity: var(--g1, .9); }
-  #banner .glow2 { position: absolute; width: 700px; height: 700px; left: -260px; bottom: -380px; border-radius: 50%; background: radial-gradient(circle, rgba(255,138,61,.30), transparent 60%); opacity: var(--g2, .9); }
-  #banner .left { position: absolute; left: 110px; top: 50%; transform: translateY(-50%); width: 820px; }
-  #banner .brand { display: flex; align-items: center; gap: 22px; }
-  #banner .word { font-family: "Bricolage"; font-weight: 800; font-size: 118px; letter-spacing: -4px; line-height: 1; }
-  #banner .tag { margin-top: 26px; font-family: "Bricolage"; font-weight: 800; font-size: 50px; letter-spacing: -1.5px; line-height: 1.05; }
-  #banner .grad { background: linear-gradient(90deg, #ff8a3d, #ff6a63 40%, #ff4f8b 60%, #ff8a3d); background-size: 200% 100%; background-position: var(--sh, 0%) 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
-  #banner .sub { margin-top: 18px; font-size: 22px; color: #bdbbc8; }
-  #banner .chips { margin-top: 26px; display: flex; gap: 12px; }
-  #banner .chip { border: 1px solid #2a2836; background: rgba(255,255,255,.04); border-radius: 999px; padding: 8px 16px; font-size: 16px; color: #d6d4df; font-weight: 600; }
-  #banner .chip b { color: #ff8a3d; }
-  #banner .orbit { position: absolute; right: 120px; top: 50%; transform: translateY(-50%); width: 400px; height: 400px; }
+  /* banner typography */
+  .copy { position: absolute; left: 110px; top: 50%; transform: translateY(-50%); width: 820px; z-index: 3; }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .word { font-family: "Bricolage"; font-weight: 700; font-size: 92px; letter-spacing: -3.5px; line-height: 1; color: #f6f5ff; }
+  .rule { width: 56px; height: 2px; margin: 30px 0 22px; background: linear-gradient(90deg, #7cf2b6, #b3adff); border-radius: 2px; }
+  .tag { font-family: "Bricolage"; font-weight: 600; font-size: 44px; letter-spacing: -1.2px; line-height: 1.12; color: #ecebf8; }
+  .grad { background: linear-gradient(90deg, #8af5c0 0%, #a9e6e4 45%, #bdb8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin-top: 14px; font-size: 19px; color: #a7a5c4; letter-spacing: .1px; }
+  .meta { margin-top: 26px; display: flex; gap: 18px; align-items: center; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: #8c8aa8; font-weight: 600; }
+  .meta .dot { width: 4px; height: 4px; border-radius: 50%; background: #5d5b7a; }
+  .meta .warn { color: #e6b24a; }
 </style>
 </head>
 <body>
-  <!-- LOGO -->
-  <div id="logo" class="stage">
-    <div class="shine"></div>
-    <svg viewBox="0 0 500 500" width="500" height="500">
-      <defs>
-        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#5a0a2a" flood-opacity=".35" /></filter>
-      </defs>
-      <g filter="url(#soft)">
-        <circle cx="250" cy="262" r="112" fill="none" stroke="#0b0a10" stroke-width="50" />
-        <circle id="logoDot" cx="352" cy="160" r="40" fill="#0b0a10" />
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- capsule materials -->
+    <linearGradient id="mintBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9ffdc" /><stop offset=".45" stop-color="#5fe8a6" /><stop offset="1" stop-color="#1fb979" /></linearGradient>
+    <linearGradient id="lavBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1efff" /><stop offset=".45" stop-color="#bdb6ff" /><stop offset="1" stop-color="#7f76e8" /></linearGradient>
+    <linearGradient id="spec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+    <radialGradient id="core" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#9ff7cf" stop-opacity=".35" /><stop offset=".6" stop-color="#a39dff" stop-opacity=".12" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient>
+    <!-- ring: brighter in front, fading behind -->
+    <linearGradient id="ringBack" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7cf2b6" stop-opacity=".18" /><stop offset=".5" stop-color="#aee3e3" stop-opacity=".32" /><stop offset="1" stop-color="#b3adff" stop-opacity=".18" /></linearGradient>
+    <linearGradient id="ringFront" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7cf2b6" /><stop offset=".55" stop-color="#b0e6e4" /><stop offset="1" stop-color="#b3adff" /></linearGradient>
+    <radialGradient id="moon" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff" /><stop offset=".6" stop-color="#d9d6ff" /><stop offset="1" stop-color="#9c95ff" /></radialGradient>
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#cfcbff" stop-opacity=".55" /><stop offset="1" stop-color="#cfcbff" stop-opacity="0" /></radialGradient>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="16" /></filter>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity=".55" /></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch" /><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0" /></filter>
+    <clipPath id="frontHalf"><rect x="-200" y="250" width="900" height="500" transform="rotate(-16 250 250)" /></clipPath>
+    <clipPath id="backHalf"><rect x="-200" y="-250" width="900" height="500" transform="rotate(-16 250 250)" /></clipPath>
+
+    <!-- the mark, drawn in a 500x500 box -->
+    <symbol id="mark" viewBox="0 0 500 500">
+      <ellipse cx="250" cy="250" rx="150" ry="150" fill="url(#core)" />
+      <!-- ring back half -->
+      <ellipse cx="250" cy="250" rx="206" ry="62" transform="rotate(-16 250 250)" fill="none" stroke="url(#ringBack)" stroke-width="5" clip-path="url(#backHalf)" />
+      <circle class="moonHaloBack" cx="424" cy="203" r="34" fill="url(#halo)" visibility="hidden" />
+      <circle class="moonDotBack" cx="424" cy="203" r="12" fill="url(#moon)" visibility="hidden" />
+      <!-- capsule -->
+      <g transform="rotate(-36 250 250)" filter="url(#shadow)">
+        <path d="M188 196h62v108h-62a54 54 0 0 1 0-108z" fill="url(#mintBody)" />
+        <path d="M250 196h62a54 54 0 0 1 0 108h-62z" fill="url(#lavBody)" />
+        <rect x="248.5" y="196" width="3" height="108" fill="#05040f" opacity=".45" />
+        <!-- specular highlights -->
+        <path d="M170 214 h66 a10 10 0 0 1 0 20 h-66 a10 10 0 0 1 0 -20z" fill="url(#spec)" opacity=".8" />
+        <path d="M266 214 h44 a10 10 0 0 1 0 20 h-44 a10 10 0 0 1 0 -20z" fill="url(#spec)" opacity=".6" />
+        <path d="M150 268 a54 54 0 0 0 38 36 h124 a54 54 0 0 0 38 -36" fill="none" stroke="#000" stroke-opacity=".12" stroke-width="6" />
       </g>
-    </svg>
-  </div>
+      <!-- ring front half -->
+      <ellipse cx="250" cy="250" rx="206" ry="62" transform="rotate(-16 250 250)" fill="none" stroke="url(#ringFront)" stroke-width="5" clip-path="url(#frontHalf)" />
+      <!-- moon -->
+      <circle class="moonHalo" cx="424" cy="203" r="34" fill="url(#halo)" />
+      <circle class="moonDot" cx="424" cy="203" r="12" fill="url(#moon)" />
+    </symbol>
+  </defs>
+</svg>
 
-  <div style="height:40px"></div>
+<template id="sky">
+  <svg class="layer" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%" height="100%">
+    <defs>
+      <radialGradient id="neb1" cx="22%" cy="18%" r="55%"><stop offset="0" stop-color="#2fd892" stop-opacity=".22" /><stop offset="1" stop-color="#2fd892" stop-opacity="0" /></radialGradient>
+      <radialGradient id="neb2" cx="82%" cy="86%" r="60%"><stop offset="0" stop-color="#8b83ff" stop-opacity=".30" /><stop offset="1" stop-color="#8b83ff" stop-opacity="0" /></radialGradient>
+      <radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0" /><stop offset="1" stop-color="#000" stop-opacity=".55" /></radialGradient>
+    </defs>
+    <rect width="100" height="100" fill="#06051a" />
+    <rect width="100" height="100" fill="url(#neb1)" />
+    <rect width="100" height="100" fill="url(#neb2)" />
+    <rect width="100" height="100" fill="url(#vig)" />
+  </svg>
+</template>
 
-  <!-- BANNER -->
-  <div id="banner" class="stage">
-    <div class="glow1"></div>
-    <div class="glow2"></div>
-    <div class="grid"></div>
-    <div class="left">
-      <div class="brand">
-        <svg width="104" height="104" viewBox="0 0 32 32">
-          <defs><linearGradient id="bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#ff8a3d" /><stop offset="1" stop-color="#ff4f8b" /></linearGradient></defs>
-          <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#bg)" />
-          <circle cx="16" cy="16.6" r="6.9" fill="none" stroke="#0b0a10" stroke-width="3.1" />
-          <circle cx="22.4" cy="10" r="2.5" fill="#0b0a10" />
-        </svg>
-        <div class="word">ownd</div>
-      </div>
-      <div class="tag">Own the <span class="grad">traders</span> you believe in.</div>
-      <div class="sub">Community profile tokens · creator fees go to the account owner.</div>
-      <div class="chips"><span class="chip">Built on <b>Montra</b></span><span class="chip">Elysium</span><span class="chip">Uniswap v4</span></div>
-    </div>
-    <svg class="orbit" viewBox="0 0 400 400">
-      <defs>
-        <linearGradient id="og" x1="0" y1="0" x2="400" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#ff8a3d" /><stop offset="1" stop-color="#ff4f8b" /></linearGradient>
-        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-      </defs>
-      <circle cx="200" cy="200" r="182" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1.5" stroke-dasharray="4 8" />
-      <circle cx="200" cy="200" r="132" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="1.5" />
-      <rect x="128" y="128" width="144" height="144" rx="42" fill="url(#og)" filter="url(#glow)" />
-      <circle cx="200" cy="205" r="33" fill="none" stroke="#0b0a10" stroke-width="15" />
-      <circle cx="231" cy="174" r="12" fill="#0b0a10" />
-      <circle id="o1" cx="382" cy="200" r="9" fill="#ff8a3d" filter="url(#glow)" />
-      <circle id="o2" cx="68" cy="200" r="7" fill="#ff4f8b" filter="url(#glow)" />
-      <circle id="o3" cx="200" cy="18" r="5" fill="#ffd2b0" />
-    </svg>
+<div class="label">D2 — logo</div>
+<div id="logo" class="stage logo"></div>
+
+<div class="label">D2 — banner</div>
+<div id="banner" class="stage banner">
+  <div class="copy">
+    <div class="brand"><svg width="86" height="86" viewBox="0 0 500 500"><rect width="500" height="500" rx="128" fill="#0b0a22" /><rect x="1.5" y="1.5" width="497" height="497" rx="127" fill="none" stroke="rgba(203,208,235,.18)" stroke-width="3" /><use href="#mark" /></svg><div class="word">ownd</div></div>
+    <div class="rule"></div>
+    <div class="tag">Tokenize the top <span class="grad">pump.fun &amp; Fomo</span> traders.</div>
+    <div class="sub">One profile, one token — creator fees flow to the trader&apos;s own wallet.</div>
+    <div class="meta"><span>Built on Montra</span><span class="dot"></span><span>Elysium</span><span class="dot"></span><span>Uniswap v4</span></div>
   </div>
+</div>
 
 <script>
-  // Render one animation frame; t in [0, 1). t = 0 is the static PNG frame.
+  // background sky + stars + grain for each stage
+  function sky(el, w, h, seed, starCount) {
+    el.insertAdjacentHTML("afterbegin", document.getElementById("sky").innerHTML);
+    let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const svgNS = "http://www.w3.org/2000/svg";
+    const stars = document.createElementNS(svgNS, "svg");
+    stars.setAttribute("class", "layer"); stars.setAttribute("width", w); stars.setAttribute("height", h);
+    stars.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    window.__stars = window.__stars || [];
+    for (let i = 0; i < starCount; i++) {
+      const c = document.createElementNS(svgNS, "circle");
+      const r = rnd() < .08 ? 1.6 + rnd() : .5 + rnd() * .8;
+      c.setAttribute("cx", (rnd() * w).toFixed(1)); c.setAttribute("cy", (rnd() * h).toFixed(1)); c.setAttribute("r", r.toFixed(2));
+      c.setAttribute("fill", rnd() < .3 ? "#d6fff0" : rnd() < .5 ? "#e4e1ff" : "#ffffff");
+      const base = .25 + rnd() * .6; c.dataset.base = base; c.dataset.ph = rnd() * 6.283; c.setAttribute("opacity", base.toFixed(2));
+      stars.appendChild(c); window.__stars.push(c);
+    }
+    el.appendChild(stars);
+    el.insertAdjacentHTML("beforeend", `<svg class="layer" width="${w}" height="${h}"><rect width="100%" height="100%" filter="url(#grain)" /></svg>`);
+  }
+  const logo = document.getElementById("logo");
+  sky(logo, 500, 500, 7, 46);
+  logo.insertAdjacentHTML("beforeend", `<svg class="layer" width="500" height="500" viewBox="0 0 500 500" style="z-index:2"><use href="#mark" /></svg>`);
+  const banner = document.getElementById("banner");
+  sky(banner, 1500, 500, 11, 140);
+  banner.insertAdjacentHTML("beforeend", `<svg class="layer" width="1500" height="500" viewBox="0 0 1500 500" style="z-index:2">
+     <circle cx="1170" cy="250" r="232" fill="none" stroke="rgba(203,208,235,.07)" stroke-width="1.2" />
+     <circle cx="1170" cy="250" r="190" fill="none" stroke="rgba(203,208,235,.05)" stroke-width="1" stroke-dasharray="2 7" />
+     <svg x="890" y="-30" width="560" height="560" viewBox="0 0 500 500"><use href="#mark" /></svg></svg>`);
+
+  // animation frame: moon orbits along the ring; stars twinkle. t in [0,1)
   window.renderFrame = (t) => {
-    const TAU = Math.PI * 2;
-    // Logo: dot orbits the ring once per loop, starting at the brand position (upper-right).
-    const a0 = -Math.PI / 4, a = a0 + TAU * t, R = 144;
-    const dot = document.getElementById("logoDot");
-    dot.setAttribute("cx", 250 + R * Math.cos(a));
-    dot.setAttribute("cy", 262 + R * Math.sin(a));
-    document.getElementById("logo").style.setProperty("--rot", `${360 * t}deg`);
-    // Banner: orbiting particles, breathing glows, shimmering gradient text.
-    const p = (id, r, speed, phase) => { const e = document.getElementById(id); const ang = TAU * (t * speed) + phase; e.setAttribute("cx", 200 + r * Math.cos(ang)); e.setAttribute("cy", 200 + r * Math.sin(ang)); };
-    p("o1", 182, 1, 0); p("o2", 132, -1, Math.PI); p("o3", 182, 2, -Math.PI / 2);
-    const b = document.getElementById("banner");
-    b.style.setProperty("--g1", (0.75 + 0.25 * Math.sin(TAU * t)).toFixed(3));
-    b.style.setProperty("--g2", (0.75 + 0.25 * Math.cos(TAU * t)).toFixed(3));
-    b.style.setProperty("--sh", `${(200 * t).toFixed(1)}%`);
+    const TAU = Math.PI * 2, a = TAU * t - 0.42, rx = 206, ry = 62, rot = -16 * Math.PI / 180;
+    const x = rx * Math.cos(a), y = ry * Math.sin(a);
+    const cx = 250 + x * Math.cos(rot) - y * Math.sin(rot), cy = 250 + x * Math.sin(rot) + y * Math.cos(rot);
+    const back = Math.sin(a) < 0; // upper half of the ring = behind the capsule
+    const depth = 0.82 + 0.18 * Math.sin(a); // smaller and dimmer when far
+    const sym = document.getElementById("mark");
+    for (const [cls, isBack, r] of [["moonDot", false, 12], ["moonHalo", false, 34], ["moonDotBack", true, 12], ["moonHaloBack", true, 34]]) {
+      for (const e of sym.querySelectorAll("." + cls)) {
+        e.setAttribute("cx", cx.toFixed(2)); e.setAttribute("cy", cy.toFixed(2)); e.setAttribute("r", (r * depth).toFixed(2));
+        e.setAttribute("visibility", isBack === back ? "visible" : "hidden");
+        e.setAttribute("opacity", (0.55 + 0.45 * depth).toFixed(2));
+      }
+    }
+    for (const c of window.__stars) c.setAttribute("opacity", Math.max(.08, +c.dataset.base * (0.7 + 0.3 * Math.sin(TAU * t * 2 + +c.dataset.ph))).toFixed(2));
   };
   window.renderFrame(0);
 </script>

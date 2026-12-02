@@ -15,10 +15,10 @@ export function PriceChart({ points }: { points: { t: number; price: number }[] 
         grid: { vertLines: { color: "rgba(255,255,255,0.04)" }, horzLines: { color: "rgba(255,255,255,0.04)" } },
         rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
         timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true },
-        crosshair: { vertLine: { color: "rgba(255,138,61,0.4)" }, horzLine: { color: "rgba(255,138,61,0.4)" } },
+        crosshair: { vertLine: { color: "rgba(179,173,255,0.45)" }, horzLine: { color: "rgba(179,173,255,0.45)" } },
         autoSize: true,
       });
-      const s = chart.addAreaSeries({ lineColor: "#ff8a3d", topColor: "rgba(255,79,139,0.35)", bottomColor: "rgba(255,79,139,0)", lineWidth: 2, priceFormat: { type: "price", precision: 10, minMove: 1e-10 } });
+      const s = chart.addAreaSeries({ lineColor: "#7cf2b6", topColor: "rgba(179,173,255,0.32)", bottomColor: "rgba(179,173,255,0)", lineWidth: 2, priceFormat: { type: "price", precision: 10, minMove: 1e-10 } });
       // dedupe by time (lightweight-charts requires strictly increasing time)
       const m = new Map<number, number>();
       for (const p of points) m.set(Math.floor(p.t), p.price);

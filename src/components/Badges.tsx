@@ -22,7 +22,7 @@ export function Pill({ tone = "mute", children }: { tone?: "good" | "warn" | "ba
   return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${map[tone]}`}>{children}</span>;
 }
 
-const GRADS = ["from-[#ff8a3d] to-[#ff4f8b]", "from-[#7c5cff] to-[#ff4f8b]", "from-[#22d3ee] to-[#6366f1]", "from-[#f59e0b] to-[#ef4444]", "from-[#10b981] to-[#06b6d4]"];
+const GRADS = ["from-[#7cf2b6] to-[#b3adff]", "from-[#8b83ff] to-[#c9c5ff]", "from-[#34e89e] to-[#22d3ee]", "from-[#a5b4fc] to-[#f0abfc]", "from-[#5eead4] to-[#818cf8]"];
 
 export function Avatar({ src, alt, size = 44, ring = false }: { src?: string | null; alt: string; size?: number; ring?: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -31,7 +31,7 @@ export function Avatar({ src, alt, size = 44, ring = false }: { src?: string | n
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} width={size} height={size} className="h-full w-full rounded-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
   ) : (
-    <div className={`flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br ${g} font-display font-bold text-white`} style={{ fontSize: size * 0.4 }}>
+    <div className={`flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br ${g} font-display font-bold text-[#0b0a24]`} style={{ fontSize: size * 0.4 }}>
       {alt.replace(/^@/, "").slice(0, 1).toUpperCase()}
     </div>
   );

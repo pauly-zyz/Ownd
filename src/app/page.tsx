@@ -59,7 +59,7 @@ export default function Home() {
       <section className="grid items-center gap-12 pt-4 lg:grid-cols-[1.15fr_1fr]">
         <div className="animate-fadeup space-y-7">
           <span className="inline-flex items-center gap-2 rounded-full border border-paper-line bg-white/[0.03] px-3 py-1 text-xs text-ink-soft">
-            <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-accent to-accent-hot shadow-[0_0_10px_#ff8a3d]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-accent to-accent-hot shadow-[0_0_10px_#7cf2b6]" />
             Built on Montra · Elysium · Uniswap v4
           </span>
           <h1 className="font-display text-5xl font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">

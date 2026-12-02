@@ -1,20 +1,19 @@
 import type { Config } from "tailwindcss";
 
 /**
- * Ownd visual identity: deep ink background, glass surfaces, amber -> magenta accent.
- * Deliberately distinct from pump.fun (green) and Fomo (purple/space) — rule 3.
+ * Ownd visual identity: deep-space navy, glass surfaces, mint -> lavender accent (brand concept D).
  */
 export default {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: "#f5f4f7", soft: "#bdbbc8", mute: "#7e7c8f" },
-        paper: { DEFAULT: "#08080b", card: "#111018", line: "#24222f", raised: "#17151f" },
-        accent: { DEFAULT: "#ff8a3d", hot: "#ff4f8b", soft: "#ff8a3d1f" },
+        ink: { DEFAULT: "#f3f2fc", soft: "#b9b7d6", mute: "#7d7a9e" },
+        paper: { DEFAULT: "#06051a", card: "#0e0c26", line: "#242145", raised: "#151235" },
+        accent: { DEFAULT: "#7cf2b6", hot: "#b3adff", soft: "#7cf2b61a" },
         warn: { DEFAULT: "#fbbf24", soft: "#fbbf2414" },
         bad: { DEFAULT: "#fb7185", soft: "#fb718514" },
-        good: { DEFAULT: "#4ade9a", soft: "#4ade9a14" },
+        good: { DEFAULT: "#34d399", soft: "#34d39914" },
       },
       fontFamily: {
         sans: ["'Inter Variable'", "ui-sans-serif", "system-ui", "sans-serif"],
@@ -22,7 +21,7 @@ export default {
         mono: ["'JetBrains Mono Variable'", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(255,138,61,.25), 0 10px 40px -10px rgba(255,79,139,.45)",
+        glow: "0 0 0 1px rgba(124,242,182,.22), 0 10px 40px -10px rgba(179,173,255,.45)",
         card: "0 1px 0 0 rgba(255,255,255,.04) inset, 0 20px 40px -24px rgba(0,0,0,.8)",
       },
       keyframes: {

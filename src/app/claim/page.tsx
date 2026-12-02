@@ -112,7 +112,7 @@ export default function ClaimGuide() {
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <section className="card space-y-3 p-5 text-sm">
-      <h2 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-hot text-xs font-bold text-white">{n}</span>{title}</h2>
+      <h2 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-hot text-xs font-bold text-[#0b0a24]">{n}</span>{title}</h2>
       {children}
     </section>
   );

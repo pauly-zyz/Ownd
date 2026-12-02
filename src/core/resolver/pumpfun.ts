@@ -34,6 +34,18 @@ export interface PumpfunResolverOptions {
   now?: () => Date;
 }
 
+/** pump.fun answers 403 "Client not allowed" for third-party clients on per-profile endpoints. */
+export class PumpfunBlockedError extends Error {
+  constructor() {
+    super("pump.fun restricts its per-profile endpoint to its own clients");
+    this.name = "PumpfunBlockedError";
+  }
+}
+
+// Public users-list pages, cached per process (pump.fun rate limit: ~30 requests/min).
+const listCache = new Map<string, { at: number; users: PumpUser[] }>();
+const LIST_TTL_MS = 10 * 60_000;
+
 export class PumpfunResolver {
   private apiBase: string;
   private fetcher: Fetcher;
@@ -69,10 +81,37 @@ export class PumpfunResolver {
     }
     const { status, body } = await this.getJson(`/users/${encodeURIComponent(addressOrId)}`);
     if (status === 404) return null;
+    if (status === 403) throw new PumpfunBlockedError();
     if (status !== 200) throw new Error(`pump.fun API returned ${status}`);
     const parsed = userSchema.safeParse(body);
     if (!parsed.success) throw new Error("pump.fun API: unexpected response shape");
     return parsed.data;
+  }
+
+  private async listPage(offset: number): Promise<PumpUser[]> {
+    const key = `${this.apiBase}|${offset}`;
+    const hit = listCache.get(key);
+    if (hit && this.now().getTime() - hit.at < LIST_TTL_MS) return hit.users;
+    const { status, body } = await this.getJson(`/users?limit=100&offset=${offset}`);
+    if (status !== 200 || !Array.isArray(body)) throw new Error(`pump.fun API returned ${status}`);
+    const users = body.map((r) => userSchema.safeParse(r)).filter((r) => r.success).map((r) => r.data!);
+    listCache.set(key, { at: this.now().getTime(), users });
+    return users;
+  }
+
+  /**
+   * Find a profile in pump.fun's public users list (by Solana address, EVM address or userId).
+   * Used when the per-profile endpoint is restricted. Only listed (top) profiles can be found.
+   */
+  async findInList(id: string, maxPages = 10): Promise<PumpUser | null> {
+    const lc = id.toLowerCase();
+    for (let page = 0; page < maxPages; page++) {
+      const users = await this.listPage(page * 100);
+      const u = users.find((x) => x.address === id || x.canonical_svm_wallet === id || x.userId === id || (x.canonical_evm_wallet ?? "").toLowerCase() === lc);
+      if (u) return u;
+      if (users.length < 100) break;
+    }
+    return null;
   }
 
   /** Top profiles (sorted by followers by the API). */
@@ -92,7 +131,16 @@ export class PumpfunResolver {
 
   async resolve(addressOrId: string): Promise<ResolvedProfile | null> {
     const t = () => this.now().toISOString();
-    const user = await this.fetchUser(addressOrId);
+    if (!/^[A-Za-z0-9]{20,64}$/.test(addressOrId) && !isAddress(addressOrId)) throw new Error("Invalid pump.fun address");
+    let mode: "profile" | "list" = "profile";
+    let user: PumpUser | null;
+    try {
+      user = await this.fetchUser(addressOrId);
+    } catch (e) {
+      if (!(e instanceof PumpfunBlockedError)) throw e;
+      mode = "list";
+      user = await this.findInList(addressOrId);
+    }
     if (!user) return null;
     const summary = toSummary(user);
     const sources: VerificationSource[] = [];
@@ -102,9 +150,9 @@ export class PumpfunResolver {
     const valid = !!raw && isAddress(raw, { strict: false }) && raw.toLowerCase() !== zeroAddress;
     sources.push({
       kind: "pumpfun_api",
-      label: "pump.fun API: canonical_evm_wallet",
+      label: mode === "profile" ? "pump.fun API: canonical_evm_wallet" : "pump.fun API (public users list): canonical_evm_wallet",
       ok: valid,
-      url: `${this.apiBase}/users/${user.address}`,
+      url: mode === "profile" ? `${this.apiBase}/users/${user.address}` : `${this.apiBase}/users?limit=100`,
       detail: raw ?? "none",
       checkedAt: t(),
     });
@@ -118,15 +166,23 @@ export class PumpfunResolver {
     // Round-trip: the EVM address must resolve back to the same pump.fun account.
     let rtOk = false;
     let rtDetail = "";
+    let rtLabel = "Round-trip: EVM address → same profile";
     try {
-      const back = await this.fetchUser(evm);
+      const back = mode === "profile" ? await this.fetchUser(evm) : await this.findInList(evm);
       rtOk = !!back && back.userId === user.userId && (back.canonical_evm_wallet ?? "").toLowerCase() === evm.toLowerCase();
       rtDetail = back ? `userId ${back.userId}` : "not found";
     } catch (e) {
-      rtDetail = (e as Error).message;
+      if (e instanceof PumpfunBlockedError) {
+        // Per-profile endpoint restricted mid-way: fall back to the public list for the reverse lookup.
+        mode = "list";
+        const back = await this.findInList(evm);
+        rtOk = !!back && back.userId === user.userId;
+        rtDetail = back ? `userId ${back.userId}` : "not found";
+      } else rtDetail = (e as Error).message;
     }
-    sources.push({ kind: "pumpfun_roundtrip", label: "Round-trip: EVM address → same profile", ok: rtOk, url: `${this.apiBase}/users/${evm}`, detail: rtDetail, checkedAt: t() });
-    if (!rtOk) reasons.push("Round-trip of the EVM address does not return the same profile.");
+    if (mode === "list") rtLabel = "Reverse lookup in pump.fun's public list: EVM address → same profile";
+    sources.push({ kind: "pumpfun_roundtrip", label: rtLabel, ok: rtOk, url: mode === "profile" ? `${this.apiBase}/users/${evm}` : `${this.apiBase}/users?limit=100`, detail: rtDetail, checkedAt: t() });
+    if (!rtOk) reasons.push("Reverse lookup of the EVM address does not return the same profile.");
 
     // EOA check on Elysium.
     if (this.chain) {
