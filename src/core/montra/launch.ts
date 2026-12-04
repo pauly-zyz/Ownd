@@ -82,6 +82,8 @@ export interface DuplicateCheck {
   /** Tokens already linked to this profile (Ownd DB) or paying fees to its address (on-chain). */
   existing: Array<{ token: Address; source: "ownd" | "onchain" | "imitation" }>;
   optedOut: boolean;
+  /** Same-name / same-avatar tokens that do NOT pay this profile. Shown as a warning, never blocking. */
+  similar?: Array<{ token: Address; name: string | null; symbol: string | null }>;
 }
 
 export interface BuildLaunchInput {

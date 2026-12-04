@@ -12,7 +12,7 @@ import { api, compact, hype } from "@/lib/format";
 
 interface ResolveRes {
   profile: ResolvedProfile;
-  duplicates: { existing: { token: string; source: "ownd" | "onchain" | "imitation" }[]; optedOut: boolean };
+  duplicates: { existing: { token: string; source: "ownd" | "onchain" | "imitation" }[]; optedOut: boolean; similar?: { token: string; name: string | null; symbol: string | null }[] };
   canTokenize: boolean;
   indexer: { synced: boolean; lag: number | null; maxLag: number };
   montraStatus: { available: boolean; reason?: string };
@@ -145,6 +145,13 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
         {data.montraStatus.available && !data.indexer.synced && (
           <section className="rounded-2xl border border-warn/30 bg-warn-soft p-5 text-sm text-warn">
             <b>Indexer not in sync</b> ({data.indexer.lag ?? "?"} blocks behind). Tokenization is paused until every on-chain Montra launch is indexed, so the one-profile-one-token rule can be enforced.
+          </section>
+        )}
+        {data.duplicates.existing.length === 0 && (data.duplicates.similar?.length ?? 0) > 0 && (
+          <section className="rounded-2xl border border-paper-line bg-white/[0.02] p-4 text-xs text-ink-soft">
+            <b className="text-ink">Heads-up:</b> other Montra tokens use a similar name, but they do <b>not</b> route fees to this profile:{" "}
+            {data.duplicates.similar!.slice(0, 3).map((x) => (x.name ?? "?") + " (" + (x.symbol ?? "?") + ")").join(", ")}
+            {data.duplicates.similar!.length > 3 ? " +" + (data.duplicates.similar!.length - 3) + " more" : ""}.
           </section>
         )}
         {(data.duplicates.existing.length > 0 || data.duplicates.optedOut) && (

@@ -160,10 +160,11 @@ export async function duplicateCheck(p: { platform: Platform; profileId: string;
       if (!existing.some((e) => e.token.toLowerCase() === r.token)) existing.push({ token: r.token as Address, source: "onchain" });
     }
   }
-  for (const r of await findImitations({ username: p.username, avatarUrl: p.avatarUrl, excludeTokens: existing.map((e) => e.token) })) {
-    existing.push({ token: r.token as Address, source: "imitation" });
-  }
-  return { existing, optedOut: await isOptedOut(p.platform, p.profileId) };
+  // Same-name tokens are a warning only (owner decision 2026-12-04): rule 2 blocks on Ownd launches
+  // and on tokens that actually route fees to the profile's address.
+  const similar = (await findImitations({ username: p.username, avatarUrl: p.avatarUrl, excludeTokens: existing.map((e) => e.token) }))
+    .map((r) => ({ token: r.token as Address, name: r.name, symbol: r.symbol }));
+  return { existing, optedOut: await isOptedOut(p.platform, p.profileId), similar };
 }
 
 // ---------- profiles cache ----------

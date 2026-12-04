@@ -17,19 +17,23 @@ beforeEach(() => setDbForTests(createClient({ url: ":memory:" })));
 
 describe("duplicate detection (rule 2)", () => {
   it("clean profile has no duplicates", async () => {
-    expect(await repo.duplicateCheck(profile)).toEqual({ existing: [], optedOut: false });
+    expect(await repo.duplicateCheck(profile)).toEqual({ existing: [], optedOut: false, similar: [] });
   });
   it("detects on-chain tokens already paying fees to the address", async () => {
     await repo.upsertOnchainLaunch(ev({ feeRecipient: ADDR }));
     const d = await repo.duplicateCheck(profile);
     expect(d.existing).toEqual([{ token: "0xc97b7d346209f6c1b67b7c56048cfab564ab1cee", source: "onchain" }]);
   });
-  it("detects imitations by name / avatar", async () => {
+  it("same-name / same-avatar tokens are reported as warnings, not blockers", async () => {
     await repo.upsertOnchainLaunch(ev(), { name: "eastdandywave", symbol: "EDW" });
-    expect((await repo.duplicateCheck(profile)).existing[0].source).toBe("imitation");
+    let d = await repo.duplicateCheck(profile);
+    expect(d.existing).toEqual([]);
+    expect(d.similar?.[0].name).toBe("eastdandywave");
     setDbForTests(createClient({ url: ":memory:" }));
     await repo.upsertOnchainLaunch(ev(), { name: "Something", symbol: "X", image: "https://img/a.webp" });
-    expect((await repo.duplicateCheck(profile)).existing[0].source).toBe("imitation");
+    d = await repo.duplicateCheck(profile);
+    expect(d.existing).toEqual([]);
+    expect(d.similar).toHaveLength(1);
   });
   it("one live Ownd token per profile, enforced by the DB", async () => {
     const mk = () => repo.insertPreparedLaunch({ platform: "pumpfun", profileId: "uid-1", username: "x", avatarUrl: null, recipient: ADDR, sources: [], tierPct: 1, name: "X", symbol: "X", network: "fork" });
