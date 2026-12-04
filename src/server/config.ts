@@ -50,7 +50,7 @@ export async function makeIndexer(opts: { deadline?: number; maxChunks?: number;
     factories: ponsFactories(),
     network: n.name,
     startBlock: BigInt(process.env.PONS_INDEXER_START_BLOCK || PONS_START_BLOCK.toString()),
-    chunk: BigInt(process.env.PONS_INDEXER_CHUNK || "2000000"),
+    chunk: BigInt(process.env.PONS_INDEXER_CHUNK || "100000"),
     decodeMetadata: process.env.INDEXER_DECODE_METADATA !== "false",
     deadline: opts.deadline,
     maxChunks: opts.maxChunks,
