@@ -1,14 +1,14 @@
 import { getAddress, isAddress, type Address, type Hex } from "viem";
+import { robinhoodMainnet } from "../core/chains";
 import { buildOptOutMessage, verifyOptOut } from "../core/optout";
-import { FEE_TIERS, creatorSharePct, MONTRA_PROTOCOL_FEE_PCT } from "../core/montra/constants";
-import { assertCalldataRoutesTo, buildLaunchParams, encodeLaunchCalldata, LaunchGuardError, suggestTokenIdentity } from "../core/montra/launch";
-import { decodeLaunchEvent } from "../core/montra/events";
-import { readClaimable } from "../core/montra/claim";
-import { hypePerToken, montraPoolKey, readSlot0 } from "../core/montra/pool";
+import { curveAbi, escrowAbi, factoryAbi, hookAbi, PHASE, stateViewAbi } from "../core/pons/abis";
+import { FEE_TIERS, LAUNCH_CONFIG_ID, ownerSharePct, PAIR_ETH, PROTOCOL_PCT, tradeFeePct } from "../core/pons/constants";
+import { assertLaunchRoutesTo, buildTokenParams, encodeLaunchTx, LaunchGuardError, suggestTokenIdentity } from "../core/pons/launch";
+import { curveSpotPrice, ethPerTokenFromSqrt, poolIdOf, ponsPoolKey } from "../core/pons/market";
 import { buildFomoRegistrationMessage, FOMO_TOKENIZATION_ENABLED, fomoEvmProven, fomoWalletUsable, indexMatches, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "../core/resolver/fomo";
 import type { Platform, ProfileSummary, ResolvedProfile } from "../core/resolver/types";
 import * as repo from "../db/repo";
-import { fomoApi, montra, montraAvailability, network, publicClient, pumpfun } from "./config";
+import { fomoApi, makeIndexer, network, pons, ponsAvailability, publicClient, pumpfun } from "./config";
 import type { FomoIndexProfile } from "../core/resolver/fomoapi";
 
 export class HttpError extends Error {
@@ -63,7 +63,7 @@ export async function exploreProfiles(platform: Platform, offset = 0, limit = 48
   for (const p of list) {
     if (opted.has(`${p.platform}:${p.profileId}`)) continue; // opt-out hides from UI
     const own = await repo.liveLaunchForProfile(p.platform, p.profileId);
-    const onchain = p.reportedEvmAddress ? await repo.onchainByRecipient(p.reportedEvmAddress) : [];
+    const onchain = p.reportedEvmAddress ? await repo.chainByRecipient(p.reportedEvmAddress) : [];
     profiles.push({
       ...p,
       status: own ? "tokenized" : onchain.length ? "onchain" : "available",
@@ -122,7 +122,7 @@ async function exploreFomo() {
     const reg = regMap.get(x.handle) ?? null;
     const evm = reg ? getAddress(reg.address) : idx && fomoWalletUsable(idx) ? idx.evm : null;
     const own = await repo.liveLaunchForProfile("fomo", x.handle);
-    const onchain = evm ? await repo.onchainByRecipient(evm) : [];
+    const onchain = evm ? await repo.chainByRecipient(evm) : [];
     profiles.push({
       platform: "fomo" as const, profileId: x.handle, username: x.handle, avatarUrl: idx?.avatarUrl ?? null, followers: idx?.followers ?? null,
       xUsername: null, primaryWallet: x.handle, reportedEvmAddress: evm, profileUrl: `https://fomo.family/@${x.handle}`,
@@ -176,122 +176,136 @@ export async function submitFomoRegistration(body: { handle: unknown; address: u
   }
   // Fees must be claimable: require a plain EOA on the active chain.
   const code = await publicClient().getCode({ address: v.address }).catch(() => "error");
-  if (code && code !== "0x") throw new HttpError(422, "This address is not a plain EOA on Elysium (contract or EIP-7702 delegation), so it may not be able to receive fees.", "NOT_EOA");
+  if (code && code !== "0x" && !/^0xef0100[0-9a-fA-F]{40}$/.test(code)) throw new HttpError(422, "This address is a contract on Robinhood Chain, so it might not be able to claim fees from the Pons escrow.", "NOT_EOA");
   const inserted = await repo.insertFomoRegistration({ handle: v.handle, address: v.address, message: body.message, signature: body.signature as Hex });
   if (!inserted) throw new HttpError(409, "This handle or wallet is already registered.", "ALREADY_REGISTERED");
   return { ok: true, handle: v.handle, address: v.address };
 }
 
 // -------- tokenize --------
-/** Rule 2 depends on the on-chain index being current; refuse launches while it lags. */
+/** Rule 2 depends on the on-chain index being current (and every launch's recipient read); refuse launches otherwise. */
 export async function indexerStatus() {
   const n = network();
-  const max = BigInt(process.env.MAX_INDEXER_LAG_BLOCKS ?? "5000");
-  const last = await repo.getState(`${n.name}:launches:last`);
-  const head = await publicClient().getBlockNumber().catch(() => null);
-  if (head === null) return { synced: false, lag: null, maxLag: Number(max) };
+  const max = BigInt(process.env.PONS_MAX_INDEXER_LAG_BLOCKS ?? "20000"); // ~33 min at 0.1 s blocks
+  const [last, missing, head] = await Promise.all([
+    repo.getState(`pons:${n.name}:launches:last`),
+    repo.countLaunchesMissingRecipient().catch(() => 0),
+    publicClient().getBlockNumber().catch(() => null),
+  ]);
+  if (head === null) return { synced: false, lag: null, maxLag: Number(max), missingRecipients: missing };
   const lag = last ? head - BigInt(last) : null;
-  return { synced: max === 0n || (lag !== null && lag <= max), lag: lag === null ? null : Number(lag), maxLag: Number(max) };
+  const lagOk = max === 0n || (lag !== null && lag <= max);
+  return { synced: lagOk && missing === 0, lag: lag === null ? null : Number(lag), maxLag: Number(max), missingRecipients: missing };
 }
 
 /** Bounded, on-demand index catch-up so tokenization works without a separate always-on worker. */
 export async function catchUpIndexer(budgetMs: number) {
   const status = await indexerStatus();
-  if (status.synced || !montraAvailability().available) return status;
-  // Only catch up automatically when the gap is small enough to finish in-request.
-  if (status.lag !== null && status.lag > Number(process.env.ONDEMAND_CATCHUP_MAX_BLOCKS ?? "1000000000")) return status;
-  const { Indexer } = await import("../indexer/indexer");
-  const n = network();
-  const idx = new Indexer({
-    client: publicClient(),
-    addresses: await montra(),
-    network: n.name,
-    startBlock: BigInt(process.env.INDEXER_START_BLOCK ?? "588000"),
-    chunk: BigInt(process.env.INDEXER_CHUNK ?? "50000"),
-    decodeMetadata: process.env.INDEXER_DECODE_METADATA !== "false",
-    deadline: Date.now() + budgetMs,
-    log: () => {},
-  });
+  if (status.synced || !ponsAvailability().available) return status;
+  if (status.lag !== null && status.lag > Number(process.env.ONDEMAND_CATCHUP_MAX_BLOCKS ?? "50000000")) return status;
+  const idx = await makeIndexer({ deadline: Date.now() + budgetMs });
   try {
-    await idx.tick();
+    const head = await publicClient().getBlockNumber();
+    await idx.scanLaunches(head);
+    await idx.fillRecipients();
   } catch {
     // keep the previous state; the guard below still applies
   }
   return indexerStatus();
 }
 
+function feeTiers() {
+  return FEE_TIERS.map((t) => ({ pct: t.pct, isDefault: !!t.isDefault, tradeFeePct: tradeFeePct(t.pct), ownerPct: ownerSharePct(t.pct), protocolPct: PROTOCOL_PCT }));
+}
+
 export async function resolveForTokenize(platform: Platform, id: string) {
   const profile = await resolveProfile(platform, id);
   const duplicates = await repo.duplicateCheck({ platform, profileId: profile.profileId, evmAddress: profile.evmAddress ?? profile.reportedEvmAddress, username: profile.username, avatarUrl: profile.avatarUrl });
-  const addrs = await montra();
   const n = network();
   const enabled = platform === "pumpfun" || FOMO_TOKENIZATION_ENABLED;
   const indexer = await catchUpIndexer(8_000);
-  const montraStatus = montraAvailability();
+  const ponsStatus = ponsAvailability();
+  const launchFee = await publicClient().readContract({ address: pons().factory, abi: factoryAbi, functionName: "launchFee" }).catch(() => null);
   return {
     profile,
     duplicates,
     indexer,
-    montraStatus,
-    canTokenize: enabled && montraStatus.available && indexer.synced && profile.level === "verified" && duplicates.existing.length === 0 && !duplicates.optedOut,
+    ponsStatus,
+    canTokenize: enabled && ponsStatus.available && indexer.synced && profile.level === "verified" && duplicates.existing.length === 0 && !duplicates.optedOut,
     suggested: suggestTokenIdentity(profile.username),
-    tiers: FEE_TIERS.map((t) => ({ pct: t.pct, isDefault: !!t.isDefault, montraPct: MONTRA_PROTOCOL_FEE_PCT, creatorPct: creatorSharePct(t.pct) })),
+    tiers: feeTiers(),
+    launchFeeWei: launchFee?.toString() ?? null,
     network: { name: n.name, chainId: n.chain.id },
-    montra: { factory: addrs.factory, source: addrs.source },
+    pons: { factory: pons().factory, launchAndBuy: pons().launchAndBuy },
   };
 }
 
-export async function prepareLaunch(body: { platform: unknown; id: unknown; tierPct: unknown; name: unknown; symbol: unknown; recipient: unknown; initialBuyHype?: unknown }) {
+export async function prepareLaunch(body: { platform: unknown; id: unknown; tierPct: unknown; name: unknown; symbol: unknown; recipient: unknown; launcher?: unknown; initialBuyWei?: unknown }) {
   const platform = parsePlatform(body.platform);
   if (typeof body.id !== "string" || typeof body.recipient !== "string" || !isAddress(body.recipient, { strict: false })) throw new HttpError(400, "Invalid input");
-  const ms = montraAvailability();
-  if (!ms.available) throw new HttpError(503, ms.reason!, "MONTRA_UNAVAILABLE");
+  const launcher = typeof body.launcher === "string" && isAddress(body.launcher, { strict: false }) ? getAddress(body.launcher) : null;
+  const ps = ponsAvailability();
+  if (!ps.available) throw new HttpError(503, ps.reason!, "PONS_UNAVAILABLE");
   const idx = await catchUpIndexer(25_000);
-  if (!idx.synced) throw new HttpError(503, `The indexer is not in sync (${idx.lag ?? "?"} blocks behind). Tokenization is paused so on-chain duplicate detection stays accurate.`, "INDEXER_LAG");
+  if (!idx.synced) {
+    throw new HttpError(503, `The launch index is not in sync (${idx.lag ?? "?"} blocks behind, ${idx.missingRecipients} recipients unread). Tokenization is paused so on-chain duplicate detection stays accurate.`, "INDEXER_LAG");
+  }
   // Always re-resolve fresh; never trust client-provided addresses.
   const profile = await resolveProfile(platform, body.id);
   const duplicates = await repo.duplicateCheck({ platform, profileId: profile.profileId, evmAddress: profile.evmAddress ?? profile.reportedEvmAddress, username: profile.username, avatarUrl: profile.avatarUrl });
-  const initialBuyHype = BigInt(typeof body.initialBuyHype === "string" && /^\d+$/.test(body.initialBuyHype) ? body.initialBuyHype : "0");
+  const initialBuyWei = BigInt(typeof body.initialBuyWei === "string" && /^\d+$/.test(body.initialBuyWei) ? body.initialBuyWei : "0");
+  const client = publicClient();
+  const addrs = pons();
+  const [launchFee, expectedEconomics, enabledOnChain, launcherAllowed] = await Promise.all([
+    client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "launchFee" }),
+    client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "previewLaunchEconomics", args: [LAUNCH_CONFIG_ID, PAIR_ETH] }),
+    client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "launchEnabled" }).catch(() => true),
+    launcher ? client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "canLaunch", args: [launcher] }).catch(() => true) : Promise.resolve(true),
+  ]);
+  if (!enabledOnChain && !launcherAllowed) throw new HttpError(503, "Pons has paused public launches. Try again later.", "PONS_PAUSED");
   const salt = (`0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")}`) as Hex;
-  let params;
+  let params, tx;
   try {
-    params = buildLaunchParams({
+    params = buildTokenParams({
       profile,
       recipient: getAddress(body.recipient),
       tierPct: Number(body.tierPct),
       name: String(body.name ?? ""),
       symbol: String(body.symbol ?? ""),
       image: profile.avatarUrl ?? "",
-      initialBuyHype,
       salt,
+      expectedEconomics,
       duplicates,
       enabledPlatforms: FOMO_TOKENIZATION_ENABLED ? ["pumpfun", "fomo"] : ["pumpfun"],
     });
+    tx = encodeLaunchTx({ params, addresses: addrs, launchFee, initialBuyWei, launcher: launcher ?? undefined });
+    assertLaunchRoutesTo(tx, { recipient: profile.evmAddress!, launchFee, addresses: addrs, tierPct: Number(body.tierPct), launcher: launcher ?? undefined });
   } catch (e) {
     if (e instanceof LaunchGuardError) throw new HttpError(422, e.message, e.code);
     throw e;
   }
-  const data = encodeLaunchCalldata(params);
-  assertCalldataRoutesTo(data, profile.evmAddress!, initialBuyHype);
-  const addrs = await montra();
   const n = network();
   const launchId = await repo.insertPreparedLaunch({
     platform, profileId: profile.profileId, username: profile.username, avatarUrl: profile.avatarUrl, recipient: profile.evmAddress!,
-    sources: profile.sources, tierPct: Number(body.tierPct), name: params.name, symbol: params.symbol, network: n.name,
+    sources: profile.sources, tierPct: Number(body.tierPct), name: params.name, symbol: params.symbol, network: n.name, launcher,
   });
   return {
     launchId,
-    tx: { to: addrs.factory, data, value: initialBuyHype.toString(), chainId: n.chain.id },
+    tx: { to: tx.to, data: tx.data, value: tx.value.toString(), chainId: n.chain.id },
+    launchFeeWei: launchFee.toString(),
     preview: {
       recipient: profile.evmAddress,
       tierPct: Number(body.tierPct),
-      montraPct: MONTRA_PROTOCOL_FEE_PCT,
-      creatorPct: creatorSharePct(Number(body.tierPct)),
+      tradeFeePct: tradeFeePct(Number(body.tierPct)),
+      ownerPct: ownerSharePct(Number(body.tierPct)),
+      protocolPct: PROTOCOL_PCT,
       name: params.name,
       symbol: params.symbol,
-      description: params.meta.description,
-      initialBuyHype: initialBuyHype.toString(),
-      launchFeeHype: "0",
+      description: params.description,
+      logo: params.logo,
+      initialBuyWei: initialBuyWei.toString(),
+      launchFeeWei: launchFee.toString(),
+      via: tx.to === addrs.factory ? "factory" : "launchAndBuy",
     },
   };
 }
@@ -303,18 +317,26 @@ export async function submitLaunch(body: { launchId: unknown; txHash: unknown })
   const row = await repo.launchById(id);
   if (!row || row.status !== "prepared") throw new HttpError(409, "Launch is not in the prepared state");
   const client = publicClient();
-  const addrs = await montra();
+  const addrs = pons();
   let tx;
   for (let i = 0; i < 10 && !tx; i++) {
     tx = await client.getTransaction({ hash: txHash as Hex }).catch(() => undefined);
     if (!tx) await new Promise((r) => setTimeout(r, 1000));
   }
   if (!tx) throw new HttpError(404, "Transaction not visible on the network yet");
-  if (!tx.to || getAddress(tx.to) !== getAddress(addrs.factory)) throw new HttpError(422, "Transaction is not sent to the Montra factory");
-  // Re-check the exact signed calldata routes fees to the verified recipient.
-  assertCalldataRoutesTo(tx.input, row.recipient as Address, tx.value);
+  if (!tx.to) throw new HttpError(422, "Not a launch transaction");
+  // Re-check the exact signed calldata routes creator fees to the verified recipient.
+  const launchFee = await client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "launchFee", blockNumber: tx.blockNumber ?? undefined }).catch(() =>
+    client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "launchFee" }),
+  );
   try {
-    await repo.markSubmitted(id, txHash as Hex);
+    assertLaunchRoutesTo({ to: tx.to, data: tx.input, value: tx.value }, { recipient: row.recipient as Address, launchFee, addresses: addrs, tierPct: row.tier_pct, launcher: tx.from });
+  } catch (e) {
+    if (e instanceof LaunchGuardError) throw new HttpError(422, e.message, e.code);
+    throw e;
+  }
+  try {
+    await repo.markSubmitted(id, txHash as Hex, tx.from);
   } catch {
     throw new HttpError(409, "This profile already has a live token");
   }
@@ -326,94 +348,115 @@ export async function refreshLaunch(id: number) {
   let row = await repo.launchById(id);
   if (!row) throw new HttpError(404, "Launch not found");
   if (row.status === "pending" && row.tx_hash) {
-    const client = publicClient();
-    const addrs = await montra();
-    const receipt = await client.getTransactionReceipt({ hash: row.tx_hash as Hex }).catch(() => null);
-    if (receipt) {
-      if (receipt.status !== "success") await repo.failLaunch(id, "transaction reverted");
-      else {
-        const ev = receipt.logs.filter((l) => getAddress(l.address) === getAddress(addrs.factory)).map((l) => decodeLaunchEvent(l)).find(Boolean);
-        if (!ev) await repo.failLaunch(id, "no launch event");
-        else {
-          await repo.upsertOnchainLaunch(ev, { name: row.name, symbol: row.symbol });
-          const ok = ev.feeRecipient.toLowerCase() === row.recipient.toLowerCase();
-          await repo.confirmLaunch(id, ev, ok ? "confirmed" : "mismatch", ok ? undefined : `feeRecipient ${ev.feeRecipient} != ${row.recipient}`);
-        }
-      }
-      row = await repo.launchById(id);
-    }
+    const { confirmFromReceipt } = await import("../indexer/indexer");
+    if (await confirmFromReceipt(publicClient(), pons(), row).catch(() => null)) row = await repo.launchById(id);
   }
   return { id: row!.id, status: row!.status, token: row!.token, txHash: row!.tx_hash, error: row!.error };
 }
 
 // -------- token page --------
+const retry = async <T,>(fn: () => Promise<T>, tries = 3): Promise<T> => {
+  let last: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
+    }
+  }
+  throw last;
+};
+
+function explorerBase() {
+  return network().name === "mainnet" ? robinhoodMainnet.blockExplorers.default.url : null;
+}
+
 export async function tokenDetails(token: string) {
   if (!isAddress(token, { strict: false })) throw new HttpError(400, "Invalid token address");
   const t = getAddress(token);
-  const own = await repo.owndLaunchByToken(t);
+  const own = await repo.launchByToken(t);
   if (!own) throw new HttpError(404, "This token was not launched through Ownd");
-  const hidden = await repo.isOptedOut(own.platform, own.profile_id);
-  if (hidden) throw new HttpError(410, "The account owner opted out; this token is hidden on Ownd.");
-  const addrs = await montra();
+  if (await repo.isOptedOut(own.platform, own.profile_id)) throw new HttpError(410, "The account owner opted out; this token is hidden on Ownd.");
+  const addrs = pons();
   const client = publicClient();
-  const poolId = own.pool_id as Hex;
-  // Retry transient RPC failures (cold starts, batch hiccups) before giving up.
-  const retry = async <T,>(fn: () => Promise<T>, ok: (v: T) => boolean = () => true, tries = 3): Promise<T> => {
-    let last: unknown;
-    for (let i = 0; i < tries; i++) {
-      try {
-        const v = await fn();
-        if (ok(v) || i === tries - 1) return v;
-      } catch (e) {
-        last = e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-    throw last;
-  };
-  const [slot0, claimable, claimed, swaps] = await Promise.all([
-    retry(() => readSlot0(client, addrs.poolManager, poolId)).catch(() => null),
-    retry(() => readClaimable(client, addrs.hook, poolId, own.recipient as Address), (r) => r.ok || r.error === "NOT_RECIPIENT"),
-    repo.totalClaimed(poolId),
-    repo.swapsForPool(poolId),
+  const lt = await retry(() => client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "getLaunchedToken", args: [t] }));
+  const recipient = getAddress(lt.creatorFeeRecipient);
+  const curve = getAddress(lt.curve);
+  const poolKey = ponsPoolKey(t, addrs.hook, Number(lt.poolFee), Number(lt.tickSpacing));
+  const poolId = poolIdOf(poolKey);
+  const phase = Number(lt.phase);
+  const cr = (fn: string) => ({ address: curve, abi: curveAbi, functionName: fn }) as const;
+
+  let price: number | null = null;
+  let curveState: { quoteReserve: string; tokenReserve: string; sellable: string; feeBps: number; creatorTaxBps: number; raised: string; threshold: string; progress: number } | null = null;
+  let pendingOwner = 0n;
+  if (phase === PHASE.NotGraduated) {
+    const r = await retry(() =>
+      client.multicall({
+        allowFailure: false,
+        contracts: [cr("getReserves"), cr("sellableTokens"), cr("feeBps"), cr("creatorTaxBps"), cr("realQuoteReserve"), cr("graduationThreshold"), cr("quoteFeeBalance"), cr("creatorTaxBalance")] as never,
+      }),
+    ) as unknown as [readonly [bigint, bigint], bigint, bigint, bigint, bigint, bigint, bigint, bigint];
+    const [[qr, tr], sellable, feeBps, taxBps, raised, threshold, feeBal, taxBal] = r;
+    price = curveSpotPrice({ quoteReserve: qr, tokenReserve: tr });
+    curveState = { quoteReserve: qr.toString(), tokenReserve: tr.toString(), sellable: sellable.toString(), feeBps: Number(feeBps), creatorTaxBps: Number(taxBps), raised: raised.toString(), threshold: threshold.toString(), progress: threshold === 0n ? 0 : Math.min(1, Number(raised) / Number(threshold)) };
+    pendingOwner = (feeBal * 7n) / 10n + taxBal; // buybacks are off for Ownd launches
+  } else if (phase === PHASE.PoolCreated) {
+    const [slot0, pf, pt] = await Promise.all([
+      retry(() => client.readContract({ address: addrs.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolId] })).catch(() => null),
+      client.readContract({ address: addrs.hook, abi: hookAbi, functionName: "pendingFees", args: [poolId, PAIR_ETH] }).catch(() => 0n),
+      client.readContract({ address: addrs.hook, abi: hookAbi, functionName: "pendingCreatorTax", args: [poolId, PAIR_ETH] }).catch(() => 0n),
+    ]);
+    price = slot0 ? ethPerTokenFromSqrt(slot0[0]) : null;
+    pendingOwner = (pf * 7n) / 10n + pt;
+  }
+  const [escrowBalance, swept, trades, stats, pendingChange] = await Promise.all([
+    retry(() => client.readContract({ address: addrs.escrow, abi: escrowAbi, functionName: "balanceOf", args: [recipient] })).catch(() => null),
+    repo.totalSwept(t),
+    repo.tradesForToken(t),
+    repo.tradeStats(t),
+    client.readContract({ address: addrs.factory, abi: factoryAbi, functionName: "pendingCreatorFeeRecipient", args: [t] }).catch(() => null),
   ]);
-  const claimableAmt = claimable.ok ? claimable.amount : 0n;
+  const nowT = Math.floor(Date.now() / 1000);
+  const chart = trades.map((x) => ({ t: x.ts ?? 0, price: x.price })).filter((x) => x.t > 0 && x.price > 0);
+  if (price && (chart.length === 0 || chart[chart.length - 1].t < nowT - 30)) {
+    if (chart.length === 0 && own.confirmed_at) chart.push({ t: Math.floor(Date.parse(own.confirmed_at) / 1000), price });
+    chart.push({ t: nowT, price });
+  }
+  const pending = pendingChange && pendingChange[0] !== "0x0000000000000000000000000000000000000000" ? { recipient: getAddress(pendingChange[0]), effectiveAt: Number(pendingChange[1]), expiresAt: Number(pendingChange[2]) } : null;
   return {
     token: t,
+    curve,
     poolId,
-    poolKey: montraPoolKey(t, addrs.hook),
-    universalRouter: addrs.universalRouter,
-    permit2: addrs.permit2,
-    quoter: addrs.quoter,
-    hook: addrs.hook,
+    poolKey,
+    phase,
+    addresses: { universalRouter: addrs.universalRouter, permit2: addrs.permit2, quoter: addrs.quoter, escrow: addrs.escrow, sweepOperator: addrs.sweepOperator, factory: addrs.factory },
     name: own.name,
     symbol: own.symbol,
     platform: own.platform,
     profileId: own.profile_id,
     username: own.username,
     avatarUrl: own.avatar_url,
-    recipient: getAddress(own.recipient),
-    tierPct: own.tier_pct,
+    recipient,
+    verifiedRecipient: getAddress(own.recipient),
+    recipientChanged: recipient.toLowerCase() !== own.recipient.toLowerCase(),
+    pendingRecipientChange: pending,
+    tierPct: Number(lt.creatorTaxBps) / 100,
+    tradeFeePct: tradeFeePct(Number(lt.creatorTaxBps) / 100),
+    ownerPct: ownerSharePct(Number(lt.creatorTaxBps) / 100),
     status: own.status,
-    creator: own.creator,
+    launcher: own.launcher,
     txHash: own.tx_hash,
-    priceHype: slot0 ? hypePerToken(slot0.sqrtPriceX96) : null,
-    sqrtPriceX96: slot0?.sqrtPriceX96.toString() ?? null,
-    fees: { claimed: claimed.toString(), claimable: claimableAmt.toString(), total: (claimed + claimableAmt).toString(), claimableOk: claimable.ok },
-    chart: (() => {
-      // Swaps + a "now" point at the current pool price, so the line always spans launch -> now.
-      const pts = swaps.map((s) => ({ t: s.ts ?? s.block_number, price: hypePerToken(BigInt(s.sqrt_price_x96)) }));
-      const nowP = slot0 ? hypePerToken(slot0.sqrtPriceX96) : null;
-      const nowT = Math.floor(Date.now() / 1000);
-      if (nowP && (pts.length === 0 || pts[pts.length - 1].t < nowT - 30)) {
-        if (pts.length === 0 && own.confirmed_at) pts.push({ t: Math.floor(Date.parse(own.confirmed_at) / 1000), price: nowP });
-        pts.push({ t: nowT, price: nowP });
-      }
-      return pts;
-    })(),
-    marketCapHype: slot0 ? hypePerToken(slot0.sqrtPriceX96) * 1e9 : null,
+    priceEth: price,
+    marketCapEth: price ? price * 1e9 : null,
+    curveState,
+    fees: { swept: swept.toString(), pending: pendingOwner.toString(), earned: (swept + pendingOwner).toString(), escrowBalance: escrowBalance?.toString() ?? null },
+    volumeWei: stats.volumeWei.toString(),
+    trades: stats.trades,
+    chart,
     launchedAt: own.confirmed_at ?? own.created_at,
-    explorer: network().name === "mainnet" ? "https://elysium.kinetiq.xyz/explorer" : network().name === "testnet" ? "https://elysium.kinetiq.xyz/testnet-explorer" : null,
+    explorer: explorerBase(),
     network: network().name,
   };
 }
@@ -455,22 +498,20 @@ export async function submitOptOut(body: { platform: unknown; id: unknown; messa
 export async function claimableFor(address: string) {
   if (!isAddress(address, { strict: false })) throw new HttpError(400, "Invalid address");
   const a = getAddress(address);
-  const rows = (await repo.listOwndTokens({ includeHidden: true })).filter((r) => r.recipient.toLowerCase() === a.toLowerCase() && r.pool_id);
-  const addrs = await montra();
+  const addrs = pons();
   const client = publicClient();
-  const out = [];
-  for (const r of rows) {
-    const c = await readClaimable(client, addrs.hook, r.pool_id as Hex, a);
-    out.push({ token: r.token, name: r.name, symbol: r.symbol, username: r.username, poolId: r.pool_id, claimable: c.ok ? c.amount.toString() : "0", claimed: (await repo.totalClaimed(r.pool_id as Hex)).toString() });
-  }
-  return { address: a, hook: addrs.hook, tokens: out };
+  const rows = (await repo.listOwndTokens({ includeHidden: true })).filter((r) => r.recipient.toLowerCase() === a.toLowerCase() && r.token);
+  const balance = await client.readContract({ address: addrs.escrow, abi: escrowAbi, functionName: "balanceOf", args: [a] });
+  const tokens = [];
+  for (const r of rows) tokens.push({ token: r.token, curve: r.curve, poolId: r.pool_id, name: r.name, symbol: r.symbol, username: r.username, swept: (await repo.totalSwept(r.token as Address)).toString() });
+  return { address: a, escrow: addrs.escrow, sweepOperator: addrs.sweepOperator, escrowBalance: balance.toString(), tokens };
 }
 
 // -------- stats (home hero) --------
 export async function stats() {
   const tokens = await repo.listOwndTokens();
-  let claimed = 0n;
-  for (const t of tokens) if (t.pool_id) claimed += await repo.totalClaimed(t.pool_id as Hex);
+  let swept = 0n;
+  for (const t of tokens) if (t.token) swept += await repo.totalSwept(t.token as Address);
   const fomo = (await repo.listFomoRegistrations()).length;
-  return { tokens: tokens.length, fomoRegistered: fomo, feesClaimedWei: claimed.toString(), network: network().name };
+  return { tokens: tokens.length, fomoRegistered: fomo, feesSweptWei: swept.toString(), network: network().name };
 }

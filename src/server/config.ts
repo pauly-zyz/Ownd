@@ -1,6 +1,6 @@
-import { createPublicClient, http, type PublicClient } from "viem";
+import { createPublicClient, getAddress, http, type Address, type PublicClient } from "viem";
 import { resolveNetwork, type NetworkConfig } from "../core/chains";
-import { resolveMontraAddresses, type MontraAddresses } from "../core/montra/registry";
+import { PONS_FACTORIES, PONS_START_BLOCK, PONS_V2, type PonsAddresses } from "../core/pons/constants";
 import { PumpfunResolver } from "../core/resolver/pumpfun";
 import { FomoApiClient } from "../core/resolver/fomoapi";
 
@@ -9,8 +9,8 @@ export function network(): NetworkConfig {
     allowMainnet: process.env.ALLOW_MAINNET === "true",
     rpc: {
       fork: process.env.LOCAL_FORK_RPC_URL,
-      testnet: process.env.ELYSIUM_TESTNET_RPC_URL,
-      mainnet: process.env.ELYSIUM_MAINNET_RPC_URL,
+      testnet: process.env.ROBINHOOD_TESTNET_RPC_URL,
+      mainnet: process.env.ROBINHOOD_MAINNET_RPC_URL,
     },
   });
 }
@@ -24,31 +24,38 @@ export function publicClient(): PublicClient {
   return pc;
 }
 
-let addrs: Promise<MontraAddresses> | null = null;
-export function montra(): Promise<MontraAddresses> {
-  if (!addrs) {
-    addrs = resolveMontraAddresses(publicClient(), {
-      factory: process.env.MONTRA_FACTORY_OVERRIDE || undefined,
-      hook: process.env.MONTRA_HOOK_OVERRIDE || undefined,
-    }).catch((e) => {
-      addrs = null;
-      throw e;
-    });
-  }
-  return addrs;
+/** Pons v2 contract addresses (mainnet; the local fork uses the same). */
+export function pons(): PonsAddresses {
+  return { ...PONS_V2 };
 }
 
-/**
- * Montra is only deployed on mainnet (and therefore the mainnet fork). On testnet it is usable
- * only with a MockMontra deployment configured via MONTRA_FACTORY_OVERRIDE/MONTRA_HOOK_OVERRIDE.
- */
-export function montraAvailability(): { available: boolean; reason?: string } {
-  const n = network();
-  const hasOverride = !!(process.env.MONTRA_FACTORY_OVERRIDE && process.env.MONTRA_HOOK_OVERRIDE);
-  if (n.name === "testnet" && !hasOverride) {
-    return { available: false, reason: "Montra is not deployed on Elysium testnet. Deploy MockMontra and set MONTRA_FACTORY_OVERRIDE and MONTRA_HOOK_OVERRIDE to enable tokenization." };
-  }
+/** Factories counted for rule 2. */
+export function ponsFactories(): Address[] {
+  return PONS_FACTORIES.map((f) => getAddress(f.factory));
+}
+
+/** Pons is deployed on Robinhood mainnet (and therefore the mainnet fork), not on the testnet. */
+export function ponsAvailability(): { available: boolean; reason?: string } {
+  if (network().name === "testnet") return { available: false, reason: "Pons v2 is not deployed on Robinhood Chain testnet. Use the mainnet fork (NEXT_PUBLIC_NETWORK=fork) or mainnet." };
   return { available: true };
+}
+
+/** One place that builds the indexer with the right settings for this deployment. */
+export async function makeIndexer(opts: { deadline?: number; maxChunks?: number; log?: (m: string) => void } = {}) {
+  const { Indexer } = await import("../indexer/indexer");
+  const n = network();
+  return new Indexer({
+    client: publicClient(),
+    addresses: pons(),
+    factories: ponsFactories(),
+    network: n.name,
+    startBlock: BigInt(process.env.PONS_INDEXER_START_BLOCK || PONS_START_BLOCK.toString()),
+    chunk: BigInt(process.env.PONS_INDEXER_CHUNK || "2000000"),
+    decodeMetadata: process.env.INDEXER_DECODE_METADATA !== "false",
+    deadline: opts.deadline,
+    maxChunks: opts.maxChunks,
+    log: opts.log ?? (() => {}),
+  });
 }
 
 export function pumpfun(): PumpfunResolver {

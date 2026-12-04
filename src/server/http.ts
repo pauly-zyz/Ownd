@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { HttpError } from "./services";
-import { LaunchGuardError } from "../core/montra/launch";
+import { LaunchGuardError } from "../core/pons/launch";
 import { MainnetNotAllowedError } from "../core/chains";
 
 const json = (data: unknown, status = 200) =>
