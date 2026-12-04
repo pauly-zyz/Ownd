@@ -1,24 +1,15 @@
 /**
- * Ownd indexer: records every Montra launch (for duplicate detection), confirms Ownd launches,
- * and tracks fee claims + swaps for Ownd pools.
+ * Ownd indexer: records every Pons v2 launch and its creator fee recipient (rule 2), confirms
+ * Ownd launches, and tracks trades + fee sweeps for Ownd tokens.
  *   npm run indexer            # loop
  *   npm run indexer -- --once  # single pass
  */
-import { network, publicClient, montra } from "../server/config";
-import { Indexer } from "./indexer";
+import { makeIndexer, network, pons } from "../server/config";
 
 async function main() {
   const n = network();
-  const addrs = await montra();
-  const idx = new Indexer({
-    client: publicClient(),
-    addresses: addrs,
-    network: n.name,
-    startBlock: BigInt(process.env.INDEXER_START_BLOCK ?? "588000"),
-    chunk: BigInt(process.env.INDEXER_CHUNK ?? "50000"),
-    decodeMetadata: process.env.INDEXER_DECODE_METADATA !== "false",
-  });
-  console.log(`[indexer] network=${n.name} chain=${n.chain.id} factory=${addrs.factory} (${addrs.source})`);
+  const idx = await makeIndexer({ log: (m) => console.log(m) });
+  console.log(`[indexer] network=${n.name} chain=${n.chain.id} factory=${pons().factory}`);
   const once = process.argv.includes("--once");
   const poll = Number(process.env.INDEXER_POLL_MS ?? "4000");
   for (;;) {

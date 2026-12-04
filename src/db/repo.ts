@@ -1,13 +1,13 @@
 import { getAddress, type Address, type Hex } from "viem";
 import type { FomoIndexProfile as FomoIndexLike } from "../core/resolver/fomoapi";
 import { db, exec, migrate, q } from "./client";
-import type { LaunchEvent } from "../core/montra/events";
+import type { LaunchEvent } from "../core/pons/events";
 import type { Platform, ProfileSummary, VerificationSource } from "../core/resolver/types";
-import type { DuplicateCheck } from "../core/montra/launch";
+import type { DuplicateCheck } from "../core/pons/launch";
 
 const lc = (s: string) => s.toLowerCase();
 
-export interface OwndLaunchRow {
+export interface LaunchRow {
   id: number;
   platform: Platform;
   profile_id: string;
@@ -21,22 +21,25 @@ export interface OwndLaunchRow {
   tx_hash: string | null;
   status: "prepared" | "pending" | "confirmed" | "failed" | "mismatch";
   token: string | null;
+  curve: string | null;
   pool_id: string | null;
-  creator: string | null;
+  launcher: string | null;
   network: string;
   created_at: string;
   confirmed_at: string | null;
   error: string | null;
 }
+/** @deprecated name kept for older imports */
+export type OwndLaunchRow = LaunchRow;
 
-export interface OnchainLaunchRow {
+export interface ChainLaunchRow {
   token: string;
-  pool_id: string;
-  creator: string;
-  fee_recipient: string;
-  config_id: string;
-  quote_token: string;
-  initial_buy: string;
+  curve: string;
+  deployer: string;
+  fee_recipient: string | null;
+  pair_token: string;
+  factory: string;
+  creator_tax_bps: number | null;
   tx_hash: string;
   block_number: number;
   name: string | null;
@@ -44,51 +47,78 @@ export interface OnchainLaunchRow {
   image: string | null;
 }
 
-// ---------- on-chain launches ----------
-export async function upsertOnchainLaunch(e: LaunchEvent, meta?: { name?: string; symbol?: string; image?: string; description?: string }) {
-  await exec(
-    `INSERT INTO onchain_launches (token, pool_id, creator, fee_recipient, config_id, quote_token, initial_buy, tx_hash, block_number, log_index, name, symbol, image, description)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-     ON CONFLICT(token) DO UPDATE SET name=COALESCE(excluded.name, name), symbol=COALESCE(excluded.symbol, symbol), image=COALESCE(excluded.image, image), description=COALESCE(excluded.description, description)`,
-    [lc(e.token), lc(e.poolId), lc(e.creator), lc(e.feeRecipient), e.configId.toString(), lc(e.quoteToken), e.initialBuyHype.toString(), lc(e.txHash), Number(e.blockNumber), e.logIndex,
-     meta?.name ?? null, meta?.symbol ?? null, meta?.image ?? null, meta?.description ?? null],
-  );
+export interface LaunchMeta {
+  feeRecipient?: Address | null;
+  creatorTaxBps?: number | null;
+  name?: string | null;
+  symbol?: string | null;
+  image?: string | null;
 }
 
-/** Batched upsert (one round-trip per call) for fast backfills against remote libsql/Turso. */
-export async function upsertOnchainLaunches(items: Array<{ e: LaunchEvent; meta?: { name?: string; symbol?: string; image?: string; description?: string } }>) {
+// ---------- on-chain launches ----------
+const UPSERT_LAUNCH = `INSERT INTO chain_launches (token, curve, deployer, fee_recipient, pair_token, factory, creator_tax_bps, tx_hash, block_number, log_index, name, symbol, image)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+  ON CONFLICT(token) DO UPDATE SET fee_recipient=COALESCE(excluded.fee_recipient, fee_recipient), creator_tax_bps=COALESCE(excluded.creator_tax_bps, creator_tax_bps),
+    name=COALESCE(excluded.name, name), symbol=COALESCE(excluded.symbol, symbol), image=COALESCE(excluded.image, image)`;
+const launchArgs = (e: LaunchEvent, m?: LaunchMeta) => [
+  lc(e.token), lc(e.curve), lc(e.deployer), m?.feeRecipient ? lc(m.feeRecipient) : null, lc(e.pairToken), lc(e.factory), m?.creatorTaxBps ?? null,
+  lc(e.txHash), Number(e.blockNumber), e.logIndex, m?.name?.slice(0, 200) ?? null, m?.symbol?.slice(0, 50) ?? null, m?.image?.slice(0, 500) ?? null,
+];
+
+export async function upsertChainLaunch(e: LaunchEvent, meta?: LaunchMeta) {
+  await exec(UPSERT_LAUNCH, launchArgs(e, meta));
+}
+
+/** Batched upsert (one round-trip per 500 rows) for fast backfills against remote libsql/Turso. */
+export async function upsertChainLaunches(items: Array<{ e: LaunchEvent; meta?: LaunchMeta }>) {
   if (items.length === 0) return;
   await migrate();
-  const sql = `INSERT INTO onchain_launches (token, pool_id, creator, fee_recipient, config_id, quote_token, initial_buy, tx_hash, block_number, log_index, name, symbol, image, description)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-     ON CONFLICT(token) DO UPDATE SET name=COALESCE(excluded.name, name), symbol=COALESCE(excluded.symbol, symbol), image=COALESCE(excluded.image, image), description=COALESCE(excluded.description, description)`;
   for (let i = 0; i < items.length; i += 500) {
+    await db().batch(items.slice(i, i + 500).map(({ e, meta }) => ({ sql: UPSERT_LAUNCH, args: launchArgs(e, meta) })), "write");
+  }
+}
+
+/** Apply CreatorFeeRecipientUpdated events (and metadata reads) in one batch. */
+export async function setLaunchDetails(rows: Array<{ token: Address; feeRecipient?: Address | null; creatorTaxBps?: number | null; name?: string | null; symbol?: string | null; image?: string | null }>) {
+  if (rows.length === 0) return;
+  await migrate();
+  const sql = `UPDATE chain_launches SET fee_recipient=COALESCE(?, fee_recipient), creator_tax_bps=COALESCE(?, creator_tax_bps), name=COALESCE(?, name), symbol=COALESCE(?, symbol), image=COALESCE(?, image) WHERE token=?`;
+  for (let i = 0; i < rows.length; i += 500) {
     await db().batch(
-      items.slice(i, i + 500).map(({ e, meta }) => ({
+      rows.slice(i, i + 500).map((r) => ({
         sql,
-        args: [lc(e.token), lc(e.poolId), lc(e.creator), lc(e.feeRecipient), e.configId.toString(), lc(e.quoteToken), e.initialBuyHype.toString(), lc(e.txHash), Number(e.blockNumber), e.logIndex,
-          meta?.name ?? null, meta?.symbol ?? null, meta?.image ?? null, meta?.description ?? null],
+        args: [r.feeRecipient ? lc(r.feeRecipient) : null, r.creatorTaxBps ?? null, r.name?.slice(0, 200) ?? null, r.symbol?.slice(0, 50) ?? null, r.image?.slice(0, 500) ?? null, lc(r.token)],
       })),
       "write",
     );
   }
 }
 
-export async function onchainByRecipient(addr: Address): Promise<OnchainLaunchRow[]> {
-  return q<OnchainLaunchRow>(`SELECT * FROM onchain_launches WHERE fee_recipient = ? ORDER BY block_number`, [lc(addr)]);
+/** Launches whose fee recipient has not been read from the factory yet. */
+export async function launchesMissingRecipient(limit: number): Promise<Array<{ token: string; factory: string }>> {
+  return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL ORDER BY block_number DESC LIMIT ?`, [limit]);
 }
 
-export async function onchainByToken(token: Address): Promise<OnchainLaunchRow | null> {
-  return (await q<OnchainLaunchRow>(`SELECT * FROM onchain_launches WHERE token = ?`, [lc(token)]))[0] ?? null;
+export async function countLaunchesMissingRecipient(): Promise<number> {
+  return Number((await q<{ n: number }>(`SELECT COUNT(*) AS n FROM chain_launches WHERE fee_recipient IS NULL`))[0]?.n ?? 0);
 }
 
-/**
- * Imitation heuristic (approved policy: third-party tokens that clearly imitate the profile
- * count as "already tokenized"). Matches exact name == handle, or image == profile avatar.
- */
-export async function findImitations(p: { username: string; avatarUrl: string | null; excludeTokens?: string[] }): Promise<OnchainLaunchRow[]> {
-  const rows = await q<OnchainLaunchRow>(
-    `SELECT * FROM onchain_launches WHERE lower(name) = ? OR lower(symbol) = ? OR (image IS NOT NULL AND image <> '' AND image = ?) LIMIT 20`,
+export async function chainLaunchCount(): Promise<number> {
+  return Number((await q<{ n: number }>(`SELECT COUNT(*) AS n FROM chain_launches`))[0]?.n ?? 0);
+}
+
+export async function chainByRecipient(addr: Address): Promise<ChainLaunchRow[]> {
+  return q<ChainLaunchRow>(`SELECT * FROM chain_launches WHERE fee_recipient = ? ORDER BY block_number`, [lc(addr)]);
+}
+
+export async function chainByToken(token: Address): Promise<ChainLaunchRow | null> {
+  return (await q<ChainLaunchRow>(`SELECT * FROM chain_launches WHERE token = ?`, [lc(token)]))[0] ?? null;
+}
+
+/** Same-name / same-avatar Pons tokens (warning only, never blocking). */
+export async function findImitations(p: { username: string; avatarUrl: string | null; excludeTokens?: string[] }): Promise<ChainLaunchRow[]> {
+  const rows = await q<ChainLaunchRow>(
+    `SELECT * FROM chain_launches WHERE lower(name) = ? OR lower(symbol) = ? OR (image IS NOT NULL AND image <> '' AND image = ?) LIMIT 20`,
     [lc(p.username), lc(p.username), p.avatarUrl ?? "\u0000"],
   );
   const ex = new Set((p.excludeTokens ?? []).map(lc));
@@ -98,53 +128,53 @@ export async function findImitations(p: { username: string; avatarUrl: string | 
 // ---------- Ownd launches ----------
 export async function insertPreparedLaunch(r: {
   platform: Platform; profileId: string; username: string; avatarUrl: string | null; recipient: Address;
-  sources: VerificationSource[]; tierPct: number; name: string; symbol: string; network: string;
+  sources: VerificationSource[]; tierPct: number; name: string; symbol: string; network: string; launcher?: Address | null;
 }): Promise<number> {
   await exec(
-    `INSERT INTO ownd_launches (platform, profile_id, username, avatar_url, recipient, verification, tier_pct, name, symbol, status, network, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?, 'prepared', ?, ?)`,
-    [r.platform, r.profileId, r.username, r.avatarUrl, lc(r.recipient), JSON.stringify(r.sources), r.tierPct, r.name, r.symbol, r.network, new Date().toISOString()],
+    `INSERT INTO launches (platform, profile_id, username, avatar_url, recipient, verification, tier_pct, name, symbol, status, launcher, network, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?, 'prepared', ?, ?, ?)`,
+    [r.platform, r.profileId, r.username, r.avatarUrl, lc(r.recipient), JSON.stringify(r.sources), r.tierPct, r.name, r.symbol, r.launcher ? lc(r.launcher) : null, r.network, new Date().toISOString()],
   );
   const row = await q<{ id: number }>(`SELECT last_insert_rowid() AS id`);
   return Number(row[0].id);
 }
 
 /** Mark a prepared launch as submitted. Fails (unique index) if the profile already has a live token. */
-export async function markSubmitted(id: number, txHash: Hex): Promise<void> {
-  await exec(`UPDATE ownd_launches SET status='pending', tx_hash=? WHERE id=? AND status='prepared'`, [lc(txHash), id]);
+export async function markSubmitted(id: number, txHash: Hex, launcher: Address): Promise<void> {
+  await exec(`UPDATE launches SET status='pending', tx_hash=?, launcher=? WHERE id=? AND status='prepared'`, [lc(txHash), lc(launcher), id]);
 }
 
-export async function launchById(id: number): Promise<OwndLaunchRow | null> {
-  return (await q<OwndLaunchRow>(`SELECT * FROM ownd_launches WHERE id = ?`, [id]))[0] ?? null;
+export async function launchById(id: number): Promise<LaunchRow | null> {
+  return (await q<LaunchRow>(`SELECT * FROM launches WHERE id = ?`, [id]))[0] ?? null;
 }
 
-export async function pendingLaunches(): Promise<OwndLaunchRow[]> {
-  return q<OwndLaunchRow>(`SELECT * FROM ownd_launches WHERE status='pending'`);
+export async function pendingLaunches(): Promise<LaunchRow[]> {
+  return q<LaunchRow>(`SELECT * FROM launches WHERE status='pending'`);
 }
 
-export async function confirmLaunch(id: number, e: LaunchEvent, status: "confirmed" | "mismatch", error?: string) {
+export async function confirmLaunch(id: number, e: LaunchEvent, poolId: Hex, status: "confirmed" | "mismatch", error?: string) {
   await exec(
-    `UPDATE ownd_launches SET status=?, token=?, pool_id=?, creator=?, confirmed_at=?, error=? WHERE id=?`,
-    [status, lc(e.token), lc(e.poolId), lc(e.creator), new Date().toISOString(), error ?? null, id],
+    `UPDATE launches SET status=?, token=?, curve=?, pool_id=?, launcher=COALESCE(launcher, ?), confirmed_at=?, error=? WHERE id=?`,
+    [status, lc(e.token), lc(e.curve), lc(poolId), lc(e.deployer), new Date().toISOString(), error ?? null, id],
   );
 }
 
 export async function failLaunch(id: number, error: string) {
-  await exec(`UPDATE ownd_launches SET status='failed', error=? WHERE id=?`, [error.slice(0, 500), id]);
+  await exec(`UPDATE launches SET status='failed', error=? WHERE id=?`, [error.slice(0, 500), id]);
 }
 
-export async function liveLaunchForProfile(platform: Platform, profileId: string): Promise<OwndLaunchRow | null> {
-  return (await q<OwndLaunchRow>(`SELECT * FROM ownd_launches WHERE platform=? AND profile_id=? AND status IN ('pending','confirmed','mismatch') LIMIT 1`, [platform, profileId]))[0] ?? null;
+export async function liveLaunchForProfile(platform: Platform, profileId: string): Promise<LaunchRow | null> {
+  return (await q<LaunchRow>(`SELECT * FROM launches WHERE platform=? AND profile_id=? AND status IN ('pending','confirmed','mismatch') LIMIT 1`, [platform, profileId]))[0] ?? null;
 }
 
-export async function owndLaunchByToken(token: Address): Promise<OwndLaunchRow | null> {
-  return (await q<OwndLaunchRow>(`SELECT * FROM ownd_launches WHERE token = ? LIMIT 1`, [lc(token)]))[0] ?? null;
+export async function launchByToken(token: Address): Promise<LaunchRow | null> {
+  return (await q<LaunchRow>(`SELECT * FROM launches WHERE token = ? LIMIT 1`, [lc(token)]))[0] ?? null;
 }
 
-export async function listOwndTokens(opts: { includeHidden?: boolean } = {}): Promise<(OwndLaunchRow & { hidden: number })[]> {
-  const rows = await q<OwndLaunchRow & { hidden: number }>(
+export async function listOwndTokens(opts: { includeHidden?: boolean } = {}): Promise<(LaunchRow & { hidden: number })[]> {
+  const rows = await q<LaunchRow & { hidden: number }>(
     `SELECT l.*, CASE WHEN o.profile_id IS NULL THEN 0 ELSE 1 END AS hidden
-     FROM ownd_launches l LEFT JOIN opt_outs o ON o.platform=l.platform AND o.profile_id=l.profile_id
+     FROM launches l LEFT JOIN opt_outs o ON o.platform=l.platform AND o.profile_id=l.profile_id
      WHERE l.status IN ('confirmed','mismatch') ORDER BY l.confirmed_at DESC`,
   );
   return opts.includeHidden ? rows : rows.filter((r) => !r.hidden);
@@ -156,15 +186,55 @@ export async function duplicateCheck(p: { platform: Platform; profileId: string;
   const own = await liveLaunchForProfile(p.platform, p.profileId);
   if (own) existing.push({ token: (own.token ?? own.tx_hash ?? "pending") as Address, source: "ownd" });
   if (p.evmAddress) {
-    for (const r of await onchainByRecipient(p.evmAddress)) {
+    for (const r of await chainByRecipient(p.evmAddress)) {
       if (!existing.some((e) => e.token.toLowerCase() === r.token)) existing.push({ token: r.token as Address, source: "onchain" });
     }
   }
   // Same-name tokens are a warning only (owner decision 2026-12-04): rule 2 blocks on Ownd launches
-  // and on tokens that actually route fees to the profile's address.
+  // and on tokens that actually route creator fees to the profile's address.
   const similar = (await findImitations({ username: p.username, avatarUrl: p.avatarUrl, excludeTokens: existing.map((e) => e.token) }))
     .map((r) => ({ token: r.token as Address, name: r.name, symbol: r.symbol }));
   return { existing, optedOut: await isOptedOut(p.platform, p.profileId), similar };
+}
+
+// ---------- trades & fee sweeps (Ownd tokens) ----------
+export interface TradeRow { tx_hash: string; log_index: number; token: string; venue: "curve" | "pool"; side: "buy" | "sell"; eth_amount: string; token_amount: string; price: number; block_number: number; ts: number | null }
+
+export async function insertTrades(rows: Array<{ txHash: Hex; logIndex: number; token: Address; venue: "curve" | "pool"; side: "buy" | "sell"; eth: bigint; tokens: bigint; price: number; blockNumber: bigint; ts: number | null }>) {
+  if (rows.length === 0) return;
+  await migrate();
+  const sql = `INSERT OR IGNORE INTO trades (tx_hash, log_index, token, venue, side, eth_amount, token_amount, price, block_number, ts) VALUES (?,?,?,?,?,?,?,?,?,?)`;
+  for (let i = 0; i < rows.length; i += 500) {
+    await db().batch(rows.slice(i, i + 500).map((r) => ({ sql, args: [lc(r.txHash), r.logIndex, lc(r.token), r.venue, r.side, r.eth.toString(), r.tokens.toString(), r.price, Number(r.blockNumber), r.ts] })), "write");
+  }
+}
+
+export async function tradesForToken(token: Address, limit = 2000): Promise<TradeRow[]> {
+  return q<TradeRow>(`SELECT * FROM trades WHERE token = ? ORDER BY block_number ASC, log_index ASC LIMIT ?`, [lc(token), limit]);
+}
+
+export async function tradeStats(token: Address): Promise<{ trades: number; volumeWei: bigint }> {
+  const rows = await q<{ eth_amount: string }>(`SELECT eth_amount FROM trades WHERE token = ?`, [lc(token)]);
+  return { trades: rows.length, volumeWei: rows.reduce((s, r) => s + BigInt(r.eth_amount), 0n) };
+}
+
+export async function insertFeeSweeps(rows: Array<{ txHash: Hex; logIndex: number; token: Address; creatorAmount: bigint; blockNumber: bigint }>) {
+  if (rows.length === 0) return;
+  await migrate();
+  const sql = `INSERT OR IGNORE INTO fee_sweeps (tx_hash, log_index, token, creator_amount, block_number) VALUES (?,?,?,?,?)`;
+  await db().batch(rows.map((r) => ({ sql, args: [lc(r.txHash), r.logIndex, lc(r.token), r.creatorAmount.toString(), Number(r.blockNumber)] })), "write");
+}
+
+export async function totalSwept(token: Address): Promise<bigint> {
+  const rows = await q<{ creator_amount: string }>(`SELECT creator_amount FROM fee_sweeps WHERE token = ?`, [lc(token)]);
+  return rows.reduce((s, r) => s + BigInt(r.creator_amount), 0n);
+}
+
+/** Ownd tokens the indexer follows for trades and sweeps. */
+export async function trackedTokens(): Promise<Array<{ token: string; curve: string; pool_id: string | null; confirmed_block: number | null }>> {
+  return q(`SELECT l.token AS token, l.curve AS curve, l.pool_id AS pool_id, c.block_number AS confirmed_block
+            FROM launches l LEFT JOIN chain_launches c ON c.token = l.token
+            WHERE l.status IN ('confirmed','mismatch') AND l.token IS NOT NULL AND l.curve IS NOT NULL`);
 }
 
 // ---------- profiles cache ----------
@@ -197,31 +267,6 @@ export async function recordOptOut(r: { platform: Platform; profileId: string; a
      ON CONFLICT(platform, profile_id) DO NOTHING`,
     [r.platform, r.profileId, lc(r.address), r.message, r.signature, new Date().toISOString()],
   );
-}
-
-// ---------- fees & swaps ----------
-export async function insertClaim(c: { txHash: Hex; logIndex: number; poolId: Hex; recipient: Address; amount: bigint; blockNumber: bigint }) {
-  await exec(`INSERT OR IGNORE INTO fee_claims (tx_hash, log_index, pool_id, recipient, amount, block_number) VALUES (?,?,?,?,?,?)`,
-    [lc(c.txHash), c.logIndex, lc(c.poolId), lc(c.recipient), c.amount.toString(), Number(c.blockNumber)]);
-}
-
-export async function totalClaimed(poolId: Hex): Promise<bigint> {
-  const rows = await q<{ amount: string }>(`SELECT amount FROM fee_claims WHERE pool_id = ?`, [lc(poolId)]);
-  return rows.reduce((s, r) => s + BigInt(r.amount), 0n);
-}
-
-export async function insertSwap(s: { txHash: Hex; logIndex: number; poolId: Hex; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint; blockNumber: bigint; ts: number | null }) {
-  await exec(`INSERT OR IGNORE INTO swaps (tx_hash, log_index, pool_id, amount0, amount1, sqrt_price_x96, block_number, ts) VALUES (?,?,?,?,?,?,?,?)`,
-    [lc(s.txHash), s.logIndex, lc(s.poolId), s.amount0.toString(), s.amount1.toString(), s.sqrtPriceX96.toString(), Number(s.blockNumber), s.ts]);
-}
-
-export async function swapsForPool(poolId: Hex, limit = 1000) {
-  return q<{ sqrt_price_x96: string; amount0: string; amount1: string; block_number: number; ts: number | null }>(
-    `SELECT sqrt_price_x96, amount0, amount1, block_number, ts FROM swaps WHERE pool_id = ? ORDER BY block_number ASC, log_index ASC LIMIT ?`, [lc(poolId), limit]);
-}
-
-export async function owndPoolIds(): Promise<string[]> {
-  return (await q<{ pool_id: string }>(`SELECT pool_id FROM ownd_launches WHERE pool_id IS NOT NULL`)).map((r) => r.pool_id);
 }
 
 // ---------- indexer state ----------
