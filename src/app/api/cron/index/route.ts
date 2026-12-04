@@ -11,7 +11,7 @@ export const maxDuration = 300;
  * backfill). Requires `Authorization: Bearer $CRON_SECRET` (Vercel Cron sends it automatically).
  *   ?from=&to=   scan a block range without moving the cursor (parallel backfill)
  *   ?advance=N   move the sequential cursor forward to N
- *   ?fill=1      only read missing fee recipients
+ *   ?fill=1      only read missing fee recipients (&shard=k&shards=n to split across parallel calls)
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -34,7 +34,9 @@ export async function GET(req: Request) {
   }
   if (u.searchParams.get("fill")) {
     try {
-      const filled = await idx.fillRecipients(Number(u.searchParams.get("max") ?? "20000"));
+      const shards = Number(u.searchParams.get("shards") ?? "1");
+      const shard = shards > 1 ? { k: Number(u.searchParams.get("shard") ?? "0"), n: shards } : undefined;
+      const filled = await idx.fillRecipients(Number(u.searchParams.get("max") ?? "20000"), shard);
       return NextResponse.json({ ok: true, filled, missing: await repo.countLaunchesMissingRecipient(), total: await repo.chainLaunchCount() });
     } catch (e) {
       return NextResponse.json({ ok: false, error: (e as Error).message.slice(0, 200) });

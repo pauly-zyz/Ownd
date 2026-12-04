@@ -130,10 +130,10 @@ export class Indexer {
    * Read creatorFeeRecipient (+ tax, name, symbol, logo) for launches that do not have it yet.
    * The TokenLaunched event does not carry the recipient, so rule 2 depends on this step.
    */
-  async fillRecipients(maxTokens = 3000): Promise<number> {
+  async fillRecipients(maxTokens = 3000, shard?: { k: number; n: number }): Promise<number> {
     let done = 0;
     while (done < maxTokens && !this.timeUp()) {
-      const rows = await repo.launchesMissingRecipient(Math.min(MULTICALL_TOKENS * 4, maxTokens - done));
+      const rows = await repo.launchesMissingRecipient(Math.min(MULTICALL_TOKENS * 4, maxTokens - done), shard);
       if (rows.length === 0) break;
       const updates: Parameters<typeof repo.setLaunchDetails>[0] = [];
       for (let i = 0; i < rows.length; i += MULTICALL_TOKENS) {

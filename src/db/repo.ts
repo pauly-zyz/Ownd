@@ -95,7 +95,10 @@ export async function setLaunchDetails(rows: Array<{ token: Address; feeRecipien
 }
 
 /** Launches whose fee recipient has not been read from the factory yet. */
-export async function launchesMissingRecipient(limit: number): Promise<Array<{ token: string; factory: string }>> {
+export async function launchesMissingRecipient(limit: number, shard?: { k: number; n: number }): Promise<Array<{ token: string; factory: string }>> {
+  if (shard && shard.n > 1) {
+    return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL AND block_number % ? = ? ORDER BY block_number DESC LIMIT ?`, [shard.n, shard.k, limit]);
+  }
   return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL ORDER BY block_number DESC LIMIT ?`, [limit]);
 }
 
