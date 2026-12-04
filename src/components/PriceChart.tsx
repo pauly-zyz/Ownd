@@ -1,6 +1,17 @@
 "use client";
 import { useEffect, useRef } from "react";
 
+const SUB = "₀₁₂₃₄₅₆₇₈₉";
+/** 0.0000000488 -> "0.0₇488" (DEX-style subscript zero count). */
+function fmtTiny(p: number): string {
+  if (!Number.isFinite(p) || p <= 0) return "0";
+  if (p >= 0.001) return p.toPrecision(4);
+  const exp = Math.floor(Math.log10(p));
+  const zeros = String(-exp - 1).split("").map((d) => SUB[+d]).join("");
+  const digits = (p / 10 ** exp).toFixed(2).replace(".", "").replace(/0+$/, "");
+  return `0.0${zeros}${digits}`;
+}
+
 export function PriceChart({ points }: { points: { t: number; price: number }[] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -17,6 +28,7 @@ export function PriceChart({ points }: { points: { t: number; price: number }[] 
         timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true },
         crosshair: { vertLine: { color: "rgba(179,173,255,0.45)" }, horzLine: { color: "rgba(179,173,255,0.45)" } },
         autoSize: true,
+        localization: { priceFormatter: fmtTiny },
       });
       const s = chart.addAreaSeries({ lineColor: "#7cf2b6", topColor: "rgba(179,173,255,0.32)", bottomColor: "rgba(179,173,255,0)", lineWidth: 2, priceFormat: { type: "price", precision: 10, minMove: 1e-10 } });
       // dedupe by time (lightweight-charts requires strictly increasing time)

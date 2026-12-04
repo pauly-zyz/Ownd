@@ -357,9 +357,23 @@ export async function tokenDetails(token: string) {
   const addrs = await montra();
   const client = publicClient();
   const poolId = own.pool_id as Hex;
+  // Retry transient RPC failures (cold starts, batch hiccups) before giving up.
+  const retry = async <T,>(fn: () => Promise<T>, ok: (v: T) => boolean = () => true, tries = 3): Promise<T> => {
+    let last: unknown;
+    for (let i = 0; i < tries; i++) {
+      try {
+        const v = await fn();
+        if (ok(v) || i === tries - 1) return v;
+      } catch (e) {
+        last = e;
+      }
+      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
+    }
+    throw last;
+  };
   const [slot0, claimable, claimed, swaps] = await Promise.all([
-    readSlot0(client, addrs.poolManager, poolId).catch(() => null),
-    readClaimable(client, addrs.hook, poolId, own.recipient as Address),
+    retry(() => readSlot0(client, addrs.poolManager, poolId)).catch(() => null),
+    retry(() => readClaimable(client, addrs.hook, poolId, own.recipient as Address), (r) => r.ok || r.error === "NOT_RECIPIENT"),
     repo.totalClaimed(poolId),
     repo.swapsForPool(poolId),
   ]);
@@ -386,7 +400,20 @@ export async function tokenDetails(token: string) {
     priceHype: slot0 ? hypePerToken(slot0.sqrtPriceX96) : null,
     sqrtPriceX96: slot0?.sqrtPriceX96.toString() ?? null,
     fees: { claimed: claimed.toString(), claimable: claimableAmt.toString(), total: (claimed + claimableAmt).toString(), claimableOk: claimable.ok },
-    chart: swaps.map((s) => ({ t: s.ts ?? s.block_number, price: hypePerToken(BigInt(s.sqrt_price_x96)) })),
+    chart: (() => {
+      // Swaps + a "now" point at the current pool price, so the line always spans launch -> now.
+      const pts = swaps.map((s) => ({ t: s.ts ?? s.block_number, price: hypePerToken(BigInt(s.sqrt_price_x96)) }));
+      const nowP = slot0 ? hypePerToken(slot0.sqrtPriceX96) : null;
+      const nowT = Math.floor(Date.now() / 1000);
+      if (nowP && (pts.length === 0 || pts[pts.length - 1].t < nowT - 30)) {
+        if (pts.length === 0 && own.confirmed_at) pts.push({ t: Math.floor(Date.parse(own.confirmed_at) / 1000), price: nowP });
+        pts.push({ t: nowT, price: nowP });
+      }
+      return pts;
+    })(),
+    marketCapHype: slot0 ? hypePerToken(slot0.sqrtPriceX96) * 1e9 : null,
+    launchedAt: own.confirmed_at ?? own.created_at,
+    explorer: network().name === "mainnet" ? "https://elysium.kinetiq.xyz/explorer" : network().name === "testnet" ? "https://elysium.kinetiq.xyz/testnet-explorer" : null,
     network: network().name,
   };
 }

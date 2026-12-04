@@ -10,13 +10,14 @@ import { encodeClaim } from "@/core/montra/claim";
 import { applySlippage, buildSwap, erc20Abi, permit2Abi, quoterAbi } from "@/core/montra/swap";
 import type { PoolKey } from "@/core/montra/pool";
 import { appChain } from "@/lib/wagmi";
-import { api, hype, price, short } from "@/lib/format";
+import { api, compact, hype, short, timeAgo, tinyPrice } from "@/lib/format";
 
 interface Details {
   token: Address; poolId: Hex; poolKey: PoolKey; universalRouter: Address; permit2: Address; quoter: Address; hook: Address;
   name: string; symbol: string; platform: string; profileId: string; username: string; avatarUrl: string | null;
   recipient: Address; tierPct: number; status: string; creator: string | null; txHash: string | null;
-  priceHype: number | null; fees: { claimed: string; claimable: string; total: string; claimableOk: boolean };
+  priceHype: number | null; marketCapHype: number | null; launchedAt: string | null; explorer: string | null;
+  fees: { claimed: string; claimable: string; total: string; claimableOk: boolean };
   chart: { t: number; price: number }[]; network: string;
 }
 
@@ -24,54 +25,138 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
   const { address: tokenAddr } = use(params);
   const [d, setD] = useState<Details | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => api<Details>(`/api/token/${tokenAddr}`).then(setD).catch((e) => setErr(e.message)), [tokenAddr]);
-  useEffect(() => { load(); }, [load]);
+  const [updated, setUpdated] = useState<number>(0);
+  const load = useCallback(
+    () => api<Details>(`/api/token/${tokenAddr}`).then((x) => { setD(x); setUpdated(Date.now()); }).catch((e) => setErr(e.message)),
+    [tokenAddr],
+  );
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 20_000); // live refresh
+    return () => clearInterval(t);
+  }, [load]);
 
-  if (err) return <div className="rounded-2xl border border-bad/30 bg-bad-soft p-4 text-sm text-bad">{err}</div>;
-  if (!d) return <div className="skeleton h-64" />;
+  if (err && !d) return <div className="rounded-2xl border border-bad/30 bg-bad-soft p-4 text-sm text-bad">{err}</div>;
+  if (!d)
+    return (
+      <div className="space-y-6">
+        <div className="skeleton h-36" />
+        <div className="grid gap-6 lg:grid-cols-[1fr_360px]"><div className="skeleton h-96" /><div className="skeleton h-96" /></div>
+      </div>
+    );
+
+  const platform = d.platform === "pumpfun" ? "pump.fun" : "Fomo";
+  const change = d.chart.length >= 2 ? (d.chart[d.chart.length - 1].price / d.chart[0].price - 1) * 100 : null;
   return (
     <div className="space-y-6">
-      <div className="card relative flex flex-wrap items-center gap-5 overflow-hidden bg-gradient-to-br from-accent/10 via-paper-card to-accent-hot/10 p-6">
-        <div className="pointer-events-none absolute -right-10 -top-20 h-56 w-56 rounded-full bg-accent-hot/20 blur-3xl" />
-        <Avatar src={d.avatarUrl} alt={d.username} size={64} ring />
-        <div>
-          <div className="font-display text-3xl font-extrabold tracking-tight">{d.name} <span className="text-ink-mute">${d.symbol}</span></div>
-          <div className="text-sm text-ink-soft">Community token for @{d.username} ({d.platform === "pumpfun" ? "pump.fun" : "Fomo, owner-registered handle"}) · {d.tierPct}% fee tier</div>
-          <div className="mt-1"><NotEndorsed username={d.username} /></div>
+      {/* ---------- header ---------- */}
+      <div className="card relative overflow-hidden p-6 sm:p-7">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-accent-hot/20 blur-3xl" />
+        <div className="pointer-events-none absolute -left-20 -bottom-28 h-56 w-56 rounded-full bg-accent/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-center gap-5">
+          <Avatar src={d.avatarUrl} alt={d.username} size={68} ring />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">{d.name}</h1>
+              <span className="font-mono text-base text-ink-mute">${d.symbol}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <CommunityChip />
+              <Pill>{platform} · @{d.username}</Pill>
+              <Pill tone="accent">{d.tierPct}% fee</Pill>
+              <Pill>Launched {timeAgo(d.launchedAt)}</Pill>
+              {d.status === "mismatch" && <Pill tone="bad">WARNING: fee route mismatch</Pill>}
+            </div>
+            <div className="mt-2"><NotEndorsed username={d.username} /></div>
+          </div>
+          <div className="w-full text-left sm:w-auto sm:text-right">
+            <div className="label">Price</div>
+            <div className="font-display text-3xl font-extrabold tabular-nums tracking-tight sm:text-4xl"><PriceText p={d.priceHype} /> <span className="text-sm font-semibold text-ink-mute">HYPE</span></div>
+            <div className="mt-1 text-xs text-ink-mute">
+              MCap <span className="font-semibold text-ink-soft">{d.marketCapHype != null ? `${compact(d.marketCapHype)} HYPE` : "—"}</span>
+              {change != null && Math.abs(change) >= 0.01 && <span className={`ml-2 font-semibold ${change >= 0 ? "text-good" : "text-bad"}`}>{change >= 0 ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%</span>}
+            </div>
+          </div>
         </div>
-        <div className="ml-auto flex flex-col items-end gap-1"><CommunityChip />{d.status === "mismatch" && <Pill tone="bad">WARNING: fee route mismatch</Pill>}</div>
       </div>
 
+      {/* ---------- body: chart | trade | rest (mobile order: chart, trade, rest) ---------- */}
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-6">
-          <div className="card p-5">
-            <div className="flex items-baseline justify-between">
-              <div><div className="label">Price</div><div className="font-display text-4xl font-extrabold tabular-nums tracking-tight">{price(d.priceHype)} <span className="text-sm text-ink-mute">HYPE / token</span></div></div>
-              <button className="btn-ghost" onClick={load}>Reload</button>
+        <div className="card p-5 lg:col-start-1">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-good opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-good" /></span>
+              Price · HYPE per token
             </div>
-            <div className="mt-4"><PriceChart points={d.chart} /></div>
+            <button className="text-xs text-ink-mute hover:text-ink" onClick={load} title="Refresh">Updated {updated ? new Date(updated).toLocaleTimeString() : "—"} ↻</button>
           </div>
-          <div className="card grid gap-4 p-5 sm:grid-cols-3">
-            <Stat k="Total fees to owner" v={`${hype(d.fees.total)} HYPE`} hot />
-            <Stat k="Claimed" v={`${hype(d.fees.claimed)} HYPE`} />
-            <Stat k="Claimable now" v={d.fees.claimableOk ? `${hype(d.fees.claimable)} HYPE` : "—"} />
+          <PriceChart points={d.chart} />
+        </div>
+
+        <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="lg:sticky lg:top-24"><TradeBox d={d} onDone={load} /></div>
+        </div>
+
+        <div className="space-y-6 lg:col-start-1">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Tile k="Market cap" v={d.marketCapHype != null ? `${compact(d.marketCapHype)}` : "—"} unit="HYPE" />
+            <Tile k="Fees to owner" v={hype(d.fees.total)} unit="HYPE" hot />
+            <Tile k="Claimable now" v={d.fees.claimableOk ? hype(d.fees.claimable) : "—"} unit="HYPE" />
+            <Tile k="Claimed" v={hype(d.fees.claimed)} unit="HYPE" />
           </div>
-          <div className="card space-y-2 p-5 text-sm">
-            <Info k="Token"><span className="mono">{d.token}</span></Info>
-            <Info k="Creator fee recipient (account owner)"><span className="mono">{d.recipient}</span></Info>
-            <Info k="Pool ID (Uniswap v4)"><span className="mono">{d.poolId}</span></Info>
-            <Info k="Launched by"><span className="mono">{d.creator ?? "—"}</span> <span className="text-ink-mute">(receives no creator fees)</span></Info>
+
+          <div className="card divide-y divide-paper-line">
+            <div className="px-5 py-4"><h2 className="font-display text-lg font-bold">On-chain details</h2></div>
+            <AddrRow k="Token contract" v={d.token} href={d.explorer ? `${d.explorer}/token/${d.token}` : null} />
+            <AddrRow k="Creator fee recipient" sub="account owner — receives 100% of the creator fee" v={d.recipient} href={d.explorer ? `${d.explorer}/address/${d.recipient}` : null} good />
+            <AddrRow k="Launched by" sub="receives no creator fees" v={d.creator ?? "—"} href={d.explorer && d.creator ? `${d.explorer}/address/${d.creator}` : null} />
+            {d.txHash && <AddrRow k="Launch transaction" v={d.txHash} href={d.explorer ? `${d.explorer}/tx/${d.txHash}` : null} />}
+            <AddrRow k="Uniswap v4 pool ID" v={d.poolId} href={null} />
           </div>
+
           <ClaimBox d={d} onDone={load} />
         </div>
-        <TradeBox d={d} onDone={load} />
       </div>
     </div>
   );
 }
 
-function Stat({ k, v, hot }: { k: string; v: string; hot?: boolean }) { return <div><div className="label">{k}</div><div className={`font-display text-2xl font-extrabold tabular-nums tracking-tight ${hot ? "gradient-text" : ""}`}>{v}</div></div>; }
-function Info({ k, children }: { k: string; children: React.ReactNode }) { return <div><div className="text-xs text-ink-mute">{k}</div><div>{children}</div></div>; }
+function PriceText({ p }: { p: number | null }) {
+  const t = tinyPrice(p);
+  if (!t) return <>—</>;
+  if ("text" in t) return <>{t.text}</>;
+  return <>{t.lead}<sub className="text-[0.55em] font-bold text-ink-mute">{t.zeros}</sub>{t.digits}</>;
+}
+
+function Tile({ k, v, unit, hot }: { k: string; v: string; unit: string; hot?: boolean }) {
+  return (
+    <div className="card p-4">
+      <div className="label">{k}</div>
+      <div className={`font-display text-2xl font-extrabold tabular-nums tracking-tight ${hot ? "gradient-text" : ""}`}>{v} <span className="text-xs font-semibold text-ink-mute">{unit}</span></div>
+    </div>
+  );
+}
+
+function AddrRow({ k, sub, v, href, good }: { k: string; sub?: string; v: string; href: string | null; good?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5">
+      <div className="min-w-[180px] flex-1">
+        <div className="text-sm font-medium">{k}</div>
+        {sub && <div className="text-[11px] text-ink-mute">{sub}</div>}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className={`font-mono text-xs ${good ? "text-good" : "text-ink-soft"}`} title={v}>{v.length > 20 ? short(v, 6) : v}</span>
+        {v.startsWith("0x") && (
+          <button className="rounded-md px-1.5 py-1 text-xs text-ink-mute hover:bg-white/5 hover:text-ink" title="Copy" onClick={() => { navigator.clipboard?.writeText(v); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>
+            {copied ? "✓" : "⧉"}
+          </button>
+        )}
+        {href && <a className="rounded-md px-1.5 py-1 text-xs text-ink-mute hover:bg-white/5 hover:text-ink" href={href} target="_blank" rel="noreferrer" title="View on explorer">↗</a>}
+      </div>
+    </div>
+  );
+}
 
 function TradeBox({ d, onDone }: { d: Details; onDone: () => void }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -123,7 +208,7 @@ function TradeBox({ d, onDone }: { d: Details; onDone: () => void }) {
   }
 
   return (
-    <div className="card space-y-4 self-start p-5 lg:sticky lg:top-6">
+    <div className="card space-y-4 p-5">
       <div className="grid grid-cols-2 gap-1 rounded-xl border border-paper-line bg-black/30 p-1 text-sm">
         {(["buy", "sell"] as const).map((s) => <button key={s} onClick={() => { setSide(s); setAmt(""); }} className={`rounded-md py-1.5 ${side === s ? "bg-white/10 font-semibold text-ink" : "text-ink-mute"}`}>{s === "buy" ? "Buy" : "Sell"}</button>)}
       </div>
