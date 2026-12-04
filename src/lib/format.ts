@@ -1,6 +1,6 @@
 import { formatEther } from "viem";
 export const short = (a?: string | null, n = 4) => (a ? `${a.slice(0, 2 + n)}…${a.slice(-n)}` : "—");
-export const hype = (wei: string | bigint, dp = 4) => {
+export const eth = (wei: string | bigint, dp = 4) => {
   const v = Number(formatEther(typeof wei === "string" ? BigInt(wei) : wei));
   return v === 0 ? "0" : v < 10 ** -dp ? `<${10 ** -dp}` : v.toLocaleString("en-US", { maximumFractionDigits: dp });
 };

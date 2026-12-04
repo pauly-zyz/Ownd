@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, Pill } from "@/components/Badges";
-import { api, compact, hype, short } from "@/lib/format";
+import { api, compact, eth, short } from "@/lib/format";
 
 interface Row {
   platform: "pumpfun" | "fomo";
@@ -22,7 +22,7 @@ interface Row {
   indexEvidence?: string | null;
   indexMismatch?: boolean;
 }
-type Stats = { tokens: number; fomoRegistered: number; feesClaimedWei: string };
+type Stats = { tokens: number; fomoRegistered: number; feesSweptWei: string };
 
 export default function Home() {
   const [platform, setPlatform] = useState<"pumpfun" | "fomo">("pumpfun");
@@ -62,7 +62,7 @@ export default function Home() {
         <div className="animate-fadeup space-y-7">
           <span className="inline-flex items-center gap-2 rounded-full border border-paper-line bg-white/[0.03] px-3 py-1 text-xs text-ink-soft">
             <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-accent to-accent-hot shadow-[0_0_10px_#7cf2b6]" />
-            Built on Montra · Elysium · Uniswap v4
+            Built on Pons v2 · Robinhood Chain · Uniswap v4
           </span>
           <h1 className="font-display text-5xl font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
             Own the <span className="gradient-text">traders</span> you believe in.
@@ -88,7 +88,7 @@ export default function Home() {
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Profiles indexed" value={hero.length ? `${compact(48 + (stats?.fomoRegistered ?? 0))}+` : "—"} sub="pump.fun + Fomo" />
         <StatTile label="Tokens launched" value={stats ? String(stats.tokens) : "—"} sub="through Ownd" />
-        <StatTile label="Fees claimed by owners" value={stats ? `${hype(stats.feesClaimedWei, 3)} HYPE` : "—"} sub="pulled from Montra" />
+        <StatTile label="Fees paid to owners" value={stats ? `${eth(stats.feesSweptWei, 4)} ETH` : "—"} sub="credited by Pons" />
         <StatTile label="Creator fee to launcher" value="0%" sub="always to the owner" accent />
       </section>
 
@@ -100,8 +100,8 @@ export default function Home() {
         </div>
         <div className="grid gap-4 md:grid-cols-3">
           <Step n="01" title="Pick a profile" body="Browse top pump.fun traders and Fomo profiles. Ownd resolves the account's own EVM wallet and shows exactly how it was verified." icon={<IconSearch />} />
-          <Step n="02" title="Launch on Montra" body="Choose a 1–10% fee tier and sign one transaction: ERC-20, Uniswap v4 pool and liquidity in one go. The fee route is locked forever." icon={<IconBolt />} />
-          <Step n="03" title="Owner gets paid" body="Every buy and sell accrues HYPE for the account owner. Only their wallet can claim it — Ownd never touches the fees." icon={<IconCoin />} />
+          <Step n="02" title="Launch on Pons" body="Pick a creator tax (0–10% on top of the 1% base fee) and sign one transaction. The token trades on a bonding curve, then graduates to a locked Uniswap v4 pool." icon={<IconBolt />} />
+          <Step n="03" title="Owner gets paid" body="Every buy and sell earns ETH for the account owner: 0.7% plus the creator tax. Only their wallet can claim it — Ownd never touches the fees." icon={<IconCoin />} />
         </div>
       </section>
 
