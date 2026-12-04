@@ -13,10 +13,7 @@
     "fork": "hardhat node --config hardhat.config.cjs",
     "test:fork": "tsx scripts/fork-e2e.ts",
     "indexer": "tsx src/indexer/run.ts",
-    "db:migrate": "tsx src/db/migrate.ts",
-    "mock:compile": "node scripts/compile-mock.cjs",
-    "mock:deploy": "tsx scripts/deploy-mock.ts",
-    "mock:test": "tsx scripts/mock-test.ts"
+    "db:migrate": "tsx src/db/migrate.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -25,7 +22,6 @@
     "autoprefixer": "^10.4.20",
     "hardhat": "^2.22.17",
     "postcss": "^8.4.49",
-    "solc": "^0.8.26",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
