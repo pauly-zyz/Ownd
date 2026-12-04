@@ -81,7 +81,7 @@ export function indexMatches(reg: { address: Address }, index: FomoIndexProfile 
 
 /**
  * Resolve a Fomo profile: owner registration (required to tokenize) + optional independent index
- * (fomoapi.io) for display and cross-check + fresh EOA check on Elysium.
+ * (fomoapi.io) for display and cross-check + fresh EOA check on Robinhood Chain.
  */
 export async function resolveFomo(
   handleInput: string,

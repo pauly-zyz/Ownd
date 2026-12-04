@@ -67,7 +67,7 @@ describe("PumpfunResolver.resolve", () => {
     expect((await r.resolve(SOL))?.level).toBe("unverified");
   });
 
-  it("is unverified when the address is a contract on Elysium", async () => {
+  it("is unverified when the address is a contract on Robinhood Chain", async () => {
     const r = new PumpfunResolver({ fetcher: mockFetch({ [`/users/${SOL}`]: { status: 200, body: user() }, [`/users/0x8bF55750830c70050C450ea7B840e87fa83F5255`]: { status: 200, body: user() } }), chain: contract });
     const p = await r.resolve(SOL);
     expect(p?.level).toBe("unverified");

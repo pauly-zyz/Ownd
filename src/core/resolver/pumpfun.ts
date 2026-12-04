@@ -10,7 +10,7 @@ import { checkRecipient } from "./recipientCode";
  * Solana or the EVM address and returns `canonical_evm_wallet`. We require ALL of:
  *   1. profile has `canonical_evm_wallet` that is a valid, non-zero EVM address
  *   2. round-trip `GET /users/{evm}` returns the same `userId`
- *   3. the address has no bytecode on Elysium (EOA, like a Privy embedded wallet)
+ *   3. the address has no bytecode on Robinhood Chain (EOA, like a Privy embedded wallet)
  * Anything else => "unverified" => tokenization is refused (rule 1).
  */
 
@@ -185,7 +185,7 @@ export class PumpfunResolver {
     sources.push({ kind: "pumpfun_roundtrip", label: rtLabel, ok: rtOk, url: mode === "profile" ? `${this.apiBase}/users/${evm}` : `${this.apiBase}/users?limit=100`, detail: rtDetail, checkedAt: t() });
     if (!rtOk) reasons.push("Reverse lookup of the EVM address does not return the same profile.");
 
-    // Recipient must be able to claim on Elysium (EOA or EIP-7702-delegated EOA).
+    // Recipient must be able to claim on Robinhood Chain (EOA or EIP-7702-delegated EOA).
     const rc = await checkRecipient(this.chain, evm, t());
     sources.push(rc.source);
     if (rc.reason) reasons.push(rc.reason);

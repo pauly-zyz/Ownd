@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@libsql/client";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { buildFomoRegistrationMessage, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "@/core/resolver/fomo";
-import { buildLaunchParams } from "@/core/montra/launch";
+import { buildTokenParams } from "@/core/pons/launch";
 import { setDbForTests } from "@/db/client";
 import * as repo from "@/db/repo";
 
@@ -46,9 +46,9 @@ describe("Fomo resolver", () => {
     expect(p.level).toBe("verified");
     expect(p.evmAddress).toBe(owner.address);
     expect(p.sources.find((s) => s.kind === "fomo_handle_link")?.label).toMatch(/self-attested/);
-    const params = buildLaunchParams({ profile: p, recipient: owner.address, tierPct: 1, name: "alice", symbol: "ALICE", salt: ("0x" + "11".repeat(32)) as `0x${string}`, duplicates: { existing: [], optedOut: false }, enabledPlatforms: ["pumpfun", "fomo"] });
-    expect(params.recipients).toEqual([owner.address]);
-    expect(params.meta.socials[4]).toBe("https://fomo.family/@alice");
+    const params = buildTokenParams({ profile: p, recipient: owner.address, tierPct: 1, name: "alice", symbol: "ALICE", salt: ("0x" + "11".repeat(32)) as `0x${string}`, expectedEconomics: ("0x" + "22".repeat(32)) as `0x${string}`, duplicates: { existing: [], optedOut: false }, enabledPlatforms: ["pumpfun", "fomo"] });
+    expect(params.creatorFeeRecipient).toBe(owner.address);
+    expect(params.socials.website).toBe("https://fomo.family/@alice");
   });
   it("contract recipient is refused; EIP-7702 delegated EOA is accepted", async () => {
     const reg = { handle: "alice", address: owner.address, signature: "0x01" as const, createdAt: "x" };
