@@ -259,7 +259,7 @@ export async function cacheFomoIndex(list: FomoIndexLike[], notFoundHandle?: str
        VALUES ('fomo',?,?,?,?,NULL,?,?,?,?)
        ON CONFLICT(platform, profile_id) DO UPDATE SET avatar_url=excluded.avatar_url, followers=excluded.followers, primary_wallet=excluded.primary_wallet,
          reported_evm=excluded.reported_evm, rank=excluded.rank, updated_at=excluded.updated_at`,
-      [p.handle, p.handle, p.avatarUrl, p.followers, p.solana, p.evm ? lc(p.evm) : null, p.rank, now],
+      [p.handle, p.handle, p.avatarUrl, p.followers, p.solana, p.evm && (p.walletVerified || p.evidence === "provider-claimed" || p.evidence === "onchain-holdings") ? lc(p.evm) : null, p.rank, now],
     );
   }
   if (notFoundHandle) {

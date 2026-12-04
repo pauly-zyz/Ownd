@@ -50,9 +50,10 @@ describe("Fomo resolver", () => {
     expect(params.recipients).toEqual([owner.address]);
     expect(params.meta.socials[4]).toBe("https://fomo.family/@alice");
   });
-  it("is unverified when the registered address is a contract or EIP-7702 delegated", async () => {
-    const p = await resolveFomo("alice", { handle: "alice", address: owner.address, signature: "0x01", createdAt: "x" }, { getCode: async () => "0xef01002e623468c560072e91d7a94a1dcb2eefbdbe69cb" });
-    expect(p.level).toBe("unverified");
+  it("contract recipient is refused; EIP-7702 delegated EOA is accepted", async () => {
+    const reg = { handle: "alice", address: owner.address, signature: "0x01" as const, createdAt: "x" };
+    expect((await resolveFomo("alice", reg, { getCode: async () => "0x6080604052" })).level).toBe("unverified");
+    expect((await resolveFomo("alice", reg, { getCode: async () => "0xef01002e623468c560072e91d7a94a1dcb2eefbdbe69cb" })).level).toBe("verified");
   });
 });
 

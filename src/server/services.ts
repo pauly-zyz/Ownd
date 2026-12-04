@@ -5,7 +5,7 @@ import { assertCalldataRoutesTo, buildLaunchParams, encodeLaunchCalldata, Launch
 import { decodeLaunchEvent } from "../core/montra/events";
 import { readClaimable } from "../core/montra/claim";
 import { hypePerToken, montraPoolKey, readSlot0 } from "../core/montra/pool";
-import { buildFomoRegistrationMessage, FOMO_TOKENIZATION_ENABLED, indexMatches, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "../core/resolver/fomo";
+import { buildFomoRegistrationMessage, FOMO_TOKENIZATION_ENABLED, fomoEvmProven, fomoWalletUsable, indexMatches, normalizeFomoHandle, resolveFomo, verifyFomoRegistration } from "../core/resolver/fomo";
 import type { Platform, ProfileSummary, ResolvedProfile } from "../core/resolver/types";
 import * as repo from "../db/repo";
 import { fomoApi, montra, montraAvailability, network, publicClient, pumpfun } from "./config";
@@ -120,13 +120,13 @@ async function exploreFomo() {
     if (opted.has(`fomo:${x.handle}`)) continue;
     const idx = "registeredOnly" in x ? null : x;
     const reg = regMap.get(x.handle) ?? null;
-    const evm = reg ? getAddress(reg.address) : idx?.evm ?? null;
+    const evm = reg ? getAddress(reg.address) : idx && fomoWalletUsable(idx) ? idx.evm : null;
     const own = await repo.liveLaunchForProfile("fomo", x.handle);
     const onchain = evm ? await repo.onchainByRecipient(evm) : [];
     profiles.push({
       platform: "fomo" as const, profileId: x.handle, username: x.handle, avatarUrl: idx?.avatarUrl ?? null, followers: idx?.followers ?? null,
       xUsername: null, primaryWallet: x.handle, reportedEvmAddress: evm, profileUrl: `https://fomo.family/@${x.handle}`,
-      pnlUsd: idx?.pnlUsd ?? null, registered: !!reg, indexMismatch: reg && idx ? indexMatches({ address: getAddress(reg.address) }, idx) === "mismatch" : false,
+      pnlUsd: idx?.pnlUsd ?? null, registered: !!reg, indexVerified: !!(idx && fomoWalletUsable(idx)), indexEvidence: idx ? (fomoEvmProven(idx) ? "holdings" : idx.evidence ?? null) : null, indexMismatch: reg && idx ? indexMatches({ address: getAddress(reg.address) }, idx) === "mismatch" : false,
       status: own ? "tokenized" : onchain.length ? "onchain" : "available", token: own?.token ?? onchain[0]?.token ?? null, hasEvm: !!evm,
     });
   }
@@ -134,7 +134,7 @@ async function exploreFomo() {
     platform: "fomo" as const,
     profiles,
     note: board
-      ? "Fomo profiles and 7-day PnL come from fomoapi.io, an independent index (Fomo has no public API). A Fomo profile becomes tokenizable once its owner registers by signing with the indexed EVM wallet."
+      ? "Fomo profiles, 7-day PnL and wallets come from fomoapi.io, an independent index (Fomo has no public API). Profiles with an indexed wallet can be tokenized now; owners can also register to prove their wallet themselves."
       : "Fomo has no public API and the fomoapi.io index is not configured (FOMOAPI_KEY), so only owner-registered Fomo profiles are listed.",
   };
 }

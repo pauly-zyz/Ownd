@@ -121,6 +121,11 @@ export default function TokenizePage({ params }: { params: Promise<{ platform: s
               {p.platform === "fomo" && <p className="mt-2">Are you @{p.username}? <Link className="underline" href={`/fomo/register?handle=${p.username}`}>Register your Fomo profile</Link>.</p>}
             </div>
           )}
+          {p.sources.some((s) => /NOT matched/.test(s.label)) && (
+            <div className="rounded-xl border border-warn/30 bg-warn-soft p-3 text-xs text-warn">
+              This wallet comes from Fomo&apos;s data provider and has <b>not</b> been matched to the trader&apos;s on-chain positions. If it is wrong, creator fees go to the wrong address <b>permanently</b>. The owner can register at /fomo/register to prove it.
+            </div>
+          )}
           <div>
             <div className="label">Verification sources</div>
             <ul className="space-y-1.5 text-sm">

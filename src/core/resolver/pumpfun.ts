@@ -1,6 +1,7 @@
 import { getAddress, isAddress, zeroAddress, type Address } from "viem";
 import { z } from "zod";
 import type { ChainProbe, Fetcher, ProfileSummary, ResolvedProfile, VerificationSource } from "./types";
+import { checkRecipient } from "./recipientCode";
 
 /**
  * pump.fun resolver.
@@ -184,25 +185,10 @@ export class PumpfunResolver {
     sources.push({ kind: "pumpfun_roundtrip", label: rtLabel, ok: rtOk, url: mode === "profile" ? `${this.apiBase}/users/${evm}` : `${this.apiBase}/users?limit=100`, detail: rtDetail, checkedAt: t() });
     if (!rtOk) reasons.push("Reverse lookup of the EVM address does not return the same profile.");
 
-    // EOA check on Elysium.
-    if (this.chain) {
-      let eoa = false;
-      let detail = "";
-      try {
-        const code = await this.chain.getCode(evm);
-        eoa = !code || code === "0x";
-        if (eoa) detail = "EOA (no bytecode)";
-        else if (/^0xef0100[0-9a-fA-F]{40}$/.test(code!)) detail = `EOA with an EIP-7702 delegation to 0x${code!.slice(8)} — may reject HYPE transfers`;
-        else detail = `contract (${(code!.length - 2) / 2} bytes)`;
-      } catch (e) {
-        detail = `check failed (${String((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).split("\n")[0].slice(0, 80)})`;
-      }
-      sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: eoa, detail, checkedAt: t() });
-      if (!eoa) reasons.push(`Address is not a plain EOA on Elysium: ${detail}.`);
-    } else {
-      reasons.push("On-chain (EOA) check was not run.");
-      sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: false, detail: "not checked", checkedAt: t() });
-    }
+    // Recipient must be able to claim on Elysium (EOA or EIP-7702-delegated EOA).
+    const rc = await checkRecipient(this.chain, evm, t());
+    sources.push(rc.source);
+    if (rc.reason) reasons.push(rc.reason);
 
     const verified = reasons.length === 0;
     return { ...summary, reportedEvmAddress: evm, level: verified ? "verified" : "unverified", evmAddress: verified ? evm : null, sources, reasons };

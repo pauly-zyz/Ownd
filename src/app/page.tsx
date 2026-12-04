@@ -18,6 +18,8 @@ interface Row {
   hasEvm: boolean;
   pnlUsd?: number | null;
   registered?: boolean;
+  indexVerified?: boolean;
+  indexEvidence?: string | null;
   indexMismatch?: boolean;
 }
 type Stats = { tokens: number; fomoRegistered: number; feesClaimedWei: string };
@@ -234,14 +236,14 @@ function ProfileCard({ r, rank }: { r: Row; rank: number }) {
         {r.status === "tokenized" && <Pill tone="accent">● Tokenized</Pill>}
         {r.status === "onchain" && <Pill tone="warn">Has on-chain token</Pill>}
         {r.status === "available" && <Pill>Not tokenized</Pill>}
-        {r.platform === "fomo" && (r.registered ? (r.indexMismatch ? <Pill tone="bad">Wallet mismatch</Pill> : <Pill tone="good">✓ Owner registered</Pill>) : <Pill tone="warn">Owner not registered</Pill>)}
+        {r.platform === "fomo" && (r.registered ? (r.indexMismatch ? <Pill tone="bad">Wallet mismatch</Pill> : <Pill tone="good">✓ Owner registered</Pill>) : r.indexVerified ? (r.indexEvidence === "holdings" ? <Pill tone="accent">Wallet matched on-chain</Pill> : <Pill tone="warn">Wallet from Fomo data</Pill>) : <Pill tone="warn">No wallet yet</Pill>)}
         {r.platform === "pumpfun" && !r.hasEvm && <Pill tone="bad">No EVM wallet</Pill>}
       </div>
 
       <div className="mt-auto">
         {r.status === "tokenized" && r.token ? (
           <Link href={`/token/${r.token}`} className="btn-ghost w-full">View token →</Link>
-        ) : r.platform === "fomo" && !r.registered && r.status === "available" ? (
+        ) : r.platform === "fomo" && !r.registered && !r.indexVerified && r.status === "available" ? (
           <Link href={`/fomo/register?handle=${r.username}`} className="btn-ghost w-full">Is this you? Register</Link>
         ) : r.status === "available" && r.hasEvm && !r.indexMismatch ? (
           <Link href={`/tokenize/${r.platform}/${r.primaryWallet}`} className="btn-soft w-full">Tokenize →</Link>

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, usePublicClient, useSendTransaction, useWriteContract } from "wagmi";
-import { formatEther, maxUint256, parseEther, type Address, type Hex } from "viem";
+import { formatEther, getAddress, isAddress, maxUint256, parseEther, type Address, type Hex } from "viem";
 import { Avatar, CommunityChip, NotEndorsed, Pill } from "@/components/Badges";
 import { Connect } from "@/components/Connect";
 import { PriceChart } from "@/components/PriceChart";
@@ -239,12 +239,16 @@ function ClaimBox({ d, onDone }: { d: Details; onDone: () => void }) {
   const { sendTransactionAsync } = useSendTransaction();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [toOther, setToOther] = useState(false);
+  const [dest, setDest] = useState("");
   const isOwner = address && address.toLowerCase() === d.recipient.toLowerCase();
+  const destOk = !toOther || isAddress(dest, { strict: false });
   async function claim() {
-    if (!client || !address) return;
+    if (!client || !address || !destOk) return;
     setBusy(true); setMsg(null);
     try {
-      const hash = await sendTransactionAsync({ to: d.hook, data: encodeClaim(d.poolId, address), chainId: appChain.id });
+      const to = (toOther ? getAddress(dest) : address) as Address;
+      const hash = await sendTransactionAsync({ to: d.hook, data: encodeClaim(d.poolId, to), chainId: appChain.id });
       const r = await client.waitForTransactionReceipt({ hash });
       setMsg(r.status === "success" ? "Fees claimed." : "Claim failed.");
       onDone();
@@ -256,7 +260,12 @@ function ClaimBox({ d, onDone }: { d: Details; onDone: () => void }) {
       {isOwner && chainId === appChain.id ? (
         <>
           <p>Your wallet is this token's fee recipient. Claimable now: <b>{hype(d.fees.claimable)} HYPE</b>.</p>
-          <button className="btn-primary" disabled={busy || BigInt(d.fees.claimable) === 0n} onClick={claim}>{busy ? "Claiming…" : "Claim fees"}</button>
+          <label className="flex items-center gap-2 text-xs text-ink-soft">
+            <input type="checkbox" checked={toOther} onChange={(e) => setToOther(e.target.checked)} />
+            Send the HYPE to another address (e.g. if your smart-account wallet rejects direct transfers)
+          </label>
+          {toOther && <input className="input" placeholder="0x… destination address" value={dest} onChange={(e) => setDest(e.target.value.trim())} />}
+          <button className="btn-primary" disabled={busy || BigInt(d.fees.claimable) === 0n || !destOk} onClick={claim}>{busy ? "Claiming…" : "Claim fees"}</button>
           {msg && <p className="text-ink-soft">{msg}</p>}
         </>
       ) : (

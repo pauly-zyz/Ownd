@@ -36,12 +36,31 @@ describe("resolveFomo with the independent index", () => {
   const eoa = { getCode: async () => "0x" };
   const reg = { handle: "unipcs", address: owner.address, signature: "0x01" as const, createdAt: "2026-12-01T00:00:00Z" };
   const idx = (evm: `0x${string}` | null) => ({ handle: "unipcs", userId: null, displayName: null, avatarUrl: "https://img/a.jpg", followers: 5, pnlUsd: 1, rank: 1, evm, solana: null, walletVerified: true, evidence: null });
-  it("unregistered: shows the indexed wallet but is NOT tokenizable", async () => {
+  it("unregistered + index-verified wallet: tokenizable to the indexed wallet", async () => {
     const p = await resolveFomo("unipcs", null, eoa, idx(owner.address));
+    expect(p.level).toBe("verified");
+    expect(p.evmAddress).toBe(owner.address);
+    expect(p.sources.find((s) => s.kind === "fomoapi_index")?.ok).toBe(true);
+    expect(p.avatarUrl).toBe("https://img/a.jpg");
+  });
+  it("unregistered + provider-claimed wallet: tokenizable, labelled as not matched on-chain", async () => {
+    const p = await resolveFomo("unipcs", null, eoa, { ...idx(owner.address), walletVerified: false, evidence: "provider-claimed" });
+    expect(p.level).toBe("verified");
+    expect(p.sources.find((s) => s.kind === "fomoapi_index")?.label).toMatch(/NOT matched/);
+  });
+  it("EVM proven by holdings while only the Solana wallet is unconfirmed: tokenizable, labelled matched", async () => {
+    const p = await resolveFomo("unipcs", null, eoa, { ...idx(owner.address), walletVerified: false, evidence: "onchain-holdings" });
+    expect(p.level).toBe("verified");
+    expect(p.sources.find((s) => s.kind === "fomoapi_index")?.label).toMatch(/matched to on-chain holdings/);
+  });
+  it("unregistered + wallet the index does NOT mark verified: not tokenizable", async () => {
+    const p = await resolveFomo("unipcs", null, eoa, { ...idx(owner.address), walletVerified: false });
     expect(p.level).toBe("unverified");
     expect(p.evmAddress).toBeNull();
-    expect(p.reportedEvmAddress).toBe(owner.address);
-    expect(p.avatarUrl).toBe("https://img/a.jpg");
+  });
+  it("unregistered + indexed wallet that is a contract: not tokenizable", async () => {
+    const p = await resolveFomo("unipcs", null, { getCode: async () => "0x6080604052" }, idx(owner.address));
+    expect(p.level).toBe("unverified");
   });
   it("registered + index match: verified, no self-attested caveat", async () => {
     const p = await resolveFomo("unipcs", reg, eoa, idx(owner.address));

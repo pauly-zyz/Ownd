@@ -1,6 +1,7 @@
 import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
 import type { ChainProbe, ResolvedProfile, VerificationSource } from "./types";
 import type { FomoIndexProfile } from "./fomoapi";
+import { checkRecipient } from "./recipientCode";
 
 /**
  * Fomo resolver — owner registration.
@@ -53,6 +54,16 @@ export async function verifyFomoRegistration(input: {
   return ok ? { ok: true, handle, address } : { ok: false, error: "BAD_SIGNATURE" };
 }
 
+/** Index wallets Ownd accepts without owner registration (owner-approved): holdings-verified or provider-claimed. */
+export function fomoWalletUsable(index: FomoIndexProfile): boolean {
+  return !!index.evm && (index.walletVerified || ["onchain-holdings", "provider-claimed", "cache"].includes(index.evidence ?? ""));
+}
+
+/** Was the EVM wallet itself matched to on-chain holdings? (The overall flag also covers the Solana wallet.) */
+export function fomoEvmProven(index: FomoIndexProfile): boolean {
+  return index.evidence === "onchain-holdings" || index.evidence === "cache" || (index.walletVerified && index.evidence !== "provider-claimed");
+}
+
 export interface FomoRegistration {
   handle: string;
   address: Address;
@@ -92,36 +103,38 @@ export async function resolveFomo(
   };
   const sources: VerificationSource[] = [];
   const reasons: string[] = [];
-  if (index?.evm) {
-    sources.push({ kind: "fomoapi_index", label: "Independent index (fomoapi.io) wallet for @handle", ok: !reg || indexMatches(reg, index) === "match", detail: index.evm, checkedAt: now });
+  // 1) Owner registration (strongest): signature from the wallet, must match the index when known.
+  if (reg) {
+    sources.push({ kind: "fomo_owner_signature", label: "Owner signature from this address binding @handle", ok: true, detail: `signed ${reg.createdAt.slice(0, 10)}`, checkedAt: now });
+    const m = indexMatches(reg, index);
+    if (index?.evm) sources.push({ kind: "fomoapi_index", label: "fomoapi.io indexed wallet for @handle", ok: m === "match", detail: index.evm, checkedAt: now });
+    if (m === "mismatch") reasons.push(`The registered address differs from the wallet the independent index lists for @${handle} (${index!.evm}).`);
+    if (m === "unknown") sources.push({ kind: "fomo_handle_link", label: "Handle link is self-attested (no independent wallet record found)", ok: true, detail: "shown to buyers", checkedAt: now });
+    const rc = await checkRecipient(chain, reg.address, now);
+    sources.push(rc.source);
+    if (rc.reason) reasons.push(rc.reason);
+    const ok = reasons.length === 0;
+    return { ...base, reportedEvmAddress: reg.address, level: ok ? "verified" : "unverified", evmAddress: ok ? reg.address : null, sources, reasons };
   }
-  if (!reg) {
-    sources.push({ kind: "fomo_owner_signature", label: "Owner signature from the Fomo account's EVM wallet", ok: false, detail: "not registered yet", checkedAt: now });
-    reasons.push("The owner has not registered this Fomo profile yet. Fees are only routed after the owner signs with the Fomo account's EVM wallet.");
-    return { ...base, reportedEvmAddress: index?.evm ?? null, level: "unverified", evmAddress: null, sources, reasons };
+  // 2) No registration: use the wallet fomoapi.io indexed for this handle, when it reports it as
+  //    verified from on-chain holdings (owner-approved policy relaxation of rule 1).
+  if (index?.evm && fomoWalletUsable(index)) {
+    const claimed = !fomoEvmProven(index);
+    sources.push({
+      kind: "fomoapi_index",
+      label: claimed ? "Wallet reported by Fomo's data provider (via fomoapi.io) — NOT matched to on-chain positions" : "fomoapi.io indexed wallet (matched to on-chain holdings)",
+      ok: true,
+      detail: `${index.evm}${index.evidence ? ` · evidence: ${index.evidence}` : ""}`,
+      checkedAt: now,
+    });
+    const rc = await checkRecipient(chain, index.evm, now);
+    sources.push(rc.source);
+    if (rc.reason) reasons.push(rc.reason);
+    const ok = reasons.length === 0;
+    return { ...base, reportedEvmAddress: index.evm, level: ok ? "verified" : "unverified", evmAddress: ok ? index.evm : null, sources, reasons };
   }
-  sources.push({ kind: "fomo_owner_signature", label: "Owner signature from this address binding @handle", ok: true, detail: `signed ${reg.createdAt.slice(0, 10)}`, checkedAt: now });
-  const m = indexMatches(reg, index);
-  if (m === "mismatch") reasons.push(`The registered address differs from the wallet the independent index lists for @${handle} (${index!.evm}).`);
-  if (m === "unknown") {
-    sources.push({ kind: "fomo_handle_link", label: "Handle link is self-attested (no independent wallet record found)", ok: true, detail: "shown to buyers", checkedAt: now });
-  }
-  if (chain) {
-    let eoa = false;
-    let detail = "";
-    try {
-      const code = await chain.getCode(reg.address);
-      eoa = !code || code === "0x";
-      detail = eoa ? "EOA (no bytecode)" : /^0xef0100[0-9a-fA-F]{40}$/.test(code!) ? "EOA with an EIP-7702 delegation — may reject HYPE transfers" : "contract";
-    } catch (e) {
-      detail = `check failed (${String((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).split("\n")[0].slice(0, 80)})`;
-    }
-    sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: eoa, detail, checkedAt: now });
-    if (!eoa) reasons.push(`Address is not a plain EOA on Elysium: ${detail}.`);
-  } else {
-    sources.push({ kind: "chain_eoa", label: "Address is a plain EOA on Elysium", ok: false, detail: "not checked", checkedAt: now });
-    reasons.push("On-chain (EOA) check was not run.");
-  }
-  const verified = reasons.length === 0;
-  return { ...base, reportedEvmAddress: reg.address, level: verified ? "verified" : "unverified", evmAddress: verified ? reg.address : null, sources, reasons };
+  if (index?.evm) sources.push({ kind: "fomoapi_index", label: "fomoapi.io indexed wallet for @handle", ok: false, detail: `${index.evm} (not verified by the index)`, checkedAt: now });
+  sources.push({ kind: "fomo_owner_signature", label: "Owner signature from the Fomo account's EVM wallet", ok: false, detail: "not registered yet", checkedAt: now });
+  reasons.push("No verified EVM wallet is known for this Fomo profile yet. The owner can register it to enable tokenization.");
+  return { ...base, reportedEvmAddress: index?.evm ?? null, level: "unverified", evmAddress: null, sources, reasons };
 }

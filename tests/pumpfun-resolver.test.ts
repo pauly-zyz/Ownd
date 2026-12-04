@@ -71,15 +71,15 @@ describe("PumpfunResolver.resolve", () => {
     const r = new PumpfunResolver({ fetcher: mockFetch({ [`/users/${SOL}`]: { status: 200, body: user() }, [`/users/0x8bF55750830c70050C450ea7B840e87fa83F5255`]: { status: 200, body: user() } }), chain: contract });
     const p = await r.resolve(SOL);
     expect(p?.level).toBe("unverified");
-    expect(p?.reasons.join(" ")).toMatch(/EOA/);
+    expect(p?.reasons.join(" ")).toMatch(/contract/);
   });
 
-  it("is unverified for EIP-7702 delegated accounts (can reject HYPE transfers)", async () => {
+  it("accepts EIP-7702 delegated EOAs (owner can claim to another address)", async () => {
     const delegated = { getCode: async () => "0xef01002e623468c560072e91d7a94a1dcb2eefbdbe69cb" };
     const r = new PumpfunResolver({ fetcher: mockFetch({ [`/users/${SOL}`]: { status: 200, body: user() }, [`/users/0x8bF55750830c70050C450ea7B840e87fa83F5255`]: { status: 200, body: user() } }), chain: delegated });
     const p = await r.resolve(SOL);
-    expect(p?.level).toBe("unverified");
-    expect(p?.reasons.join(" ")).toMatch(/7702/);
+    expect(p?.level).toBe("verified");
+    expect(p?.sources.find((s) => s.kind === "chain_eoa")?.detail).toMatch(/7702/);
   });
 
   it("is unverified when the chain check is not run", async () => {
