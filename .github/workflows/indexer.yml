@@ -1,5 +1,5 @@
 name: indexer-tick
-# Keeps Ownd's Montra launch index fresh (the throttled endpoint is public and read-only).
+# Keeps Ownd's Pons launch index fresh (the throttled endpoint is public and read-only).
 on:
   schedule:
     - cron: "*/10 * * * *"

@@ -1,5 +1,7 @@
 # Ownd — Laporan Fase 0 (Investigasi)
 
+> **Catatan (2026-12-04):** laporan ini dari era Montra/Elysium. Ownd sudah dimigrasi ke Pons v2 di Robinhood Chain — lihat [Integrasi Pons v2](pons-integration.md).
+
 Tanggal: 2026-12-01 · Status: **menunggu persetujuan** · Belum ada kode aplikasi.
 
 Semua temuan on-chain di bawah dibaca langsung dari RPC resmi Kinetiq (`eth_getCode`, `eth_getLogs`, `eth_getTransaction`), tanpa satu pun transaksi yang dikirim. Label: **[Terverifikasi]** = dicek langsung di chain atau API; **[Inferensi]** = disimpulkan dari pola data; **[Belum]** = belum bisa dicek.
