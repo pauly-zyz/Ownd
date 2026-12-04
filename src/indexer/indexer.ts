@@ -41,7 +41,7 @@ export class Indexer {
   }
 
   /** eth_getLogs over [from,to], halving the range when the RPC rejects it or the result is too large. */
-  async getLogs(filter: { address: Address | Address[]; topics?: (Hex | Hex[] | null)[] }, from: bigint, to: bigint): Promise<RawLog[]> {
+  async getLogs(filter: { address: Address | Address[]; topics?: (Hex | Hex[] | null)[] }, from: bigint, to: bigint, attempt = 0): Promise<RawLog[]> {
     let logs: RawLog[] | null = null;
     try {
       const raw = (await this.o.client.request({
@@ -56,6 +56,11 @@ export class Indexer {
         transactionIndex: Number(BigInt((l.transactionIndex as string) ?? "0x0")),
       })) as unknown as RawLog[];
     } catch (e) {
+      // Rate limit: wait and retry the same range (halving would only send more requests).
+      if (isRateLimited(e) && attempt < 8) {
+        await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 15000)));
+        return this.getLogs(filter, from, to, attempt + 1);
+      }
       if (to - from < 2n) throw e;
     }
     if (logs && logs.length < MAX_LOGS) return logs;
@@ -273,4 +278,9 @@ export async function confirmFromReceipt(client: PublicClient, addresses: PonsAd
   }
   await repo.confirmLaunch(row.id, ev, poolId, "confirmed");
   return `confirmed: token ${ev.token}`;
+}
+
+function isRateLimited(e: unknown): boolean {
+  const m = String((e as { message?: string })?.message ?? e);
+  return /\b429\b|rate.?limit|too many requests/i.test(m);
 }
