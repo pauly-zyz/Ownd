@@ -75,6 +75,12 @@ export class Indexer {
     const own = logs.filter((l) => factories.has(l.address.toLowerCase()));
     const launches = own.map((l) => (l.topics[0]?.toLowerCase() === TOKEN_LAUNCHED_TOPIC ? decodeTokenLaunched(l) : null)).filter((e): e is LaunchEvent => !!e);
     await repo.upsertChainLaunches(launches.map((e) => ({ e })));
+    // Read each new launch's fee recipient straight away (in memory), so a backfill never has to
+    // query the table back. Anything unreadable stays NULL and fillRecipients() retries it.
+    for (let i = 0; i < launches.length; i += MULTICALL_TOKENS * 4) {
+      const slice = launches.slice(i, i + MULTICALL_TOKENS * 4).map((e) => ({ token: e.token, factory: e.factory }));
+      await repo.setLaunchDetails(await this.readDetails(slice).catch(() => []));
+    }
     // Recipient changes after launch (creator hand-off or Pons' timelocked override).
     const updates = own
       .map((l) => (l.topics[0]?.toLowerCase() === CREATOR_FEE_RECIPIENT_UPDATED_TOPIC ? decodeRecipientUpdated(l) : null))
@@ -135,34 +141,39 @@ export class Indexer {
     while (done < maxTokens && !this.timeUp()) {
       const rows = await repo.launchesMissingRecipient(Math.min(MULTICALL_TOKENS * 4, maxTokens - done), shard);
       if (rows.length === 0) break;
-      const updates: Parameters<typeof repo.setLaunchDetails>[0] = [];
-      for (let i = 0; i < rows.length; i += MULTICALL_TOKENS) {
-        const slice = rows.slice(i, i + MULTICALL_TOKENS);
-        const meta = this.o.decodeMetadata;
-        const contracts = slice.flatMap((r) => {
-          const token = getAddress(r.token);
-          const calls: object[] = [{ address: getAddress(r.factory), abi: factoryAbi, functionName: "getLaunchedToken", args: [token] }];
-          if (meta) calls.push({ address: token, abi: tokenAbi, functionName: "name" }, { address: token, abi: tokenAbi, functionName: "symbol" });
-          return calls;
-        });
-        const res = await this.o.client.multicall({ contracts: contracts as never, allowFailure: true, batchSize: 0 });
-        const per = meta ? 3 : 1;
-        slice.forEach((r, j) => {
-          const lt = res[j * per] as { status: string; result?: { creatorFeeRecipient: Address; creatorTaxBps: number; exists: boolean } };
-          const name = meta ? (res[j * per + 1] as { result?: string }).result : undefined;
-          const symbol = meta ? (res[j * per + 2] as { result?: string }).result : undefined;
-          if (lt.status === "success" && lt.result?.exists) {
-            updates.push({ token: getAddress(r.token), feeRecipient: lt.result.creatorFeeRecipient, creatorTaxBps: Number(lt.result.creatorTaxBps), name: name ?? null, symbol: symbol ?? null });
-          } else {
-            // Unreadable record: mark with the zero address so it is not retried forever (never matches a profile).
-            updates.push({ token: getAddress(r.token), feeRecipient: "0x0000000000000000000000000000000000000000", name: name ?? null, symbol: symbol ?? null });
-          }
-        });
-      }
-      await repo.setLaunchDetails(updates);
+      await repo.setLaunchDetails(await this.readDetails(rows));
       done += rows.length;
     }
     return done;
+  }
+
+  /** Read creatorFeeRecipient (+ tax, name, symbol) for these launches via multicall. */
+  private async readDetails(rows: Array<{ token: string; factory: string }>): Promise<Parameters<typeof repo.setLaunchDetails>[0]> {
+    const updates: Parameters<typeof repo.setLaunchDetails>[0] = [];
+    for (let i = 0; i < rows.length; i += MULTICALL_TOKENS) {
+      const slice = rows.slice(i, i + MULTICALL_TOKENS);
+      const meta = this.o.decodeMetadata;
+      const contracts = slice.flatMap((r) => {
+        const token = getAddress(r.token);
+        const calls: object[] = [{ address: getAddress(r.factory), abi: factoryAbi, functionName: "getLaunchedToken", args: [token] }];
+        if (meta) calls.push({ address: token, abi: tokenAbi, functionName: "name" }, { address: token, abi: tokenAbi, functionName: "symbol" });
+        return calls;
+      });
+      const res = await this.o.client.multicall({ contracts: contracts as never, allowFailure: true, batchSize: 0 });
+      const per = meta ? 3 : 1;
+      slice.forEach((r, j) => {
+        const lt = res[j * per] as { status: string; result?: { creatorFeeRecipient: Address; creatorTaxBps: number; exists: boolean } };
+        const name = meta ? (res[j * per + 1] as { result?: string }).result : undefined;
+        const symbol = meta ? (res[j * per + 2] as { result?: string }).result : undefined;
+        if (lt.status === "success" && lt.result?.exists) {
+          updates.push({ token: getAddress(r.token), feeRecipient: lt.result.creatorFeeRecipient, creatorTaxBps: Number(lt.result.creatorTaxBps), name: name ?? null, symbol: symbol ?? null });
+        } else {
+          // Unreadable record: mark with the zero address so it is not retried forever (never matches a profile).
+          updates.push({ token: getAddress(r.token), feeRecipient: "0x0000000000000000000000000000000000000000", name: name ?? null, symbol: symbol ?? null });
+        }
+      });
+    }
+    return updates;
   }
 
   // ------------------------------------------------------ Ownd launch status ----

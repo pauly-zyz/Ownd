@@ -97,17 +97,18 @@ export async function setLaunchDetails(rows: Array<{ token: Address; feeRecipien
 /** Launches whose fee recipient has not been read from the factory yet. */
 export async function launchesMissingRecipient(limit: number, shard?: { k: number; n: number }): Promise<Array<{ token: string; factory: string }>> {
   if (shard && shard.n > 1) {
-    return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL AND block_number % ? = ? ORDER BY block_number DESC LIMIT ?`, [shard.n, shard.k, limit]);
+    return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL AND block_number % ? = ? LIMIT ?`, [shard.n, shard.k, limit]);
   }
-  return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL ORDER BY block_number DESC LIMIT ?`, [limit]);
+  return q<{ token: string; factory: string }>(`SELECT token, factory FROM chain_launches WHERE fee_recipient IS NULL LIMIT ?`, [limit]);
 }
 
 export async function countLaunchesMissingRecipient(): Promise<number> {
   return Number((await q<{ n: number }>(`SELECT COUNT(*) AS n FROM chain_launches WHERE fee_recipient IS NULL`))[0]?.n ?? 0);
 }
 
+/** Approximate launch count (MAX(rowid) is O(1); COUNT(*) would read every row, which Turso bills). */
 export async function chainLaunchCount(): Promise<number> {
-  return Number((await q<{ n: number }>(`SELECT COUNT(*) AS n FROM chain_launches`))[0]?.n ?? 0);
+  return Number((await q<{ n: number }>(`SELECT COALESCE(MAX(rowid), 0) AS n FROM chain_launches`))[0]?.n ?? 0);
 }
 
 export async function chainByRecipient(addr: Address): Promise<ChainLaunchRow[]> {
@@ -120,12 +121,16 @@ export async function chainByToken(token: Address): Promise<ChainLaunchRow | nul
 
 /** Same-name / same-avatar Pons tokens (warning only, never blocking). */
 export async function findImitations(p: { username: string; avatarUrl: string | null; excludeTokens?: string[] }): Promise<ChainLaunchRow[]> {
-  const rows = await q<ChainLaunchRow>(
-    `SELECT * FROM chain_launches WHERE lower(name) = ? OR lower(symbol) = ? OR (image IS NOT NULL AND image <> '' AND image = ?) LIMIT 20`,
-    [lc(p.username), lc(p.username), p.avatarUrl ?? "\u0000"],
-  );
+  // Three separate index lookups (an OR across columns would scan the whole table: ~750k rows).
+  const name = lc(p.username);
+  const [byName, bySymbol, byImage] = await Promise.all([
+    q<ChainLaunchRow>(`SELECT * FROM chain_launches WHERE lower(name) = ? LIMIT 20`, [name]),
+    q<ChainLaunchRow>(`SELECT * FROM chain_launches WHERE lower(symbol) = ? LIMIT 20`, [name]),
+    p.avatarUrl ? q<ChainLaunchRow>(`SELECT * FROM chain_launches WHERE image = ? AND image IS NOT NULL AND image <> '' LIMIT 20`, [p.avatarUrl]) : Promise.resolve([] as ChainLaunchRow[]),
+  ]);
   const ex = new Set((p.excludeTokens ?? []).map(lc));
-  return rows.filter((r) => !ex.has(r.token));
+  const seen = new Set<string>();
+  return [...byName, ...bySymbol, ...byImage].filter((r) => !ex.has(r.token) && !seen.has(r.token) && !!seen.add(r.token)).slice(0, 20);
 }
 
 // ---------- Ownd launches ----------

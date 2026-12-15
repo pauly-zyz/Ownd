@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS chain_launches (
   image           TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_cl_recipient ON chain_launches(fee_recipient);
-CREATE INDEX IF NOT EXISTS idx_cl_pending ON chain_launches(fee_recipient) WHERE fee_recipient IS NULL;
+-- Redundant with idx_cl_recipient (which also serves "fee_recipient IS NULL"); dropped to save writes.
+DROP INDEX IF EXISTS idx_cl_pending;
+CREATE INDEX IF NOT EXISTS idx_cl_image ON chain_launches(image) WHERE image IS NOT NULL AND image <> '';
 CREATE INDEX IF NOT EXISTS idx_cl_name ON chain_launches(lower(name));
 CREATE INDEX IF NOT EXISTS idx_cl_symbol ON chain_launches(lower(symbol));
 
